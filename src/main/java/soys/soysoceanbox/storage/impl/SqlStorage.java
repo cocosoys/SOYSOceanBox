@@ -282,8 +282,8 @@ public abstract class SqlStorage implements DataStorage {
     private void writePlayer(Connection conn, LotteryPlayer player) throws SQLException {
         String sql = "REPLACE INTO " + playersTable()
                 + " (uuid, name, last_draw, total_draws, daily_key, daily_count,"
-                + " weekly_key, weekly_count, draws_since_big_win, active_pool, pending, history)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + " weekly_key, weekly_count, draws_since_big_win, active_pool, pending, history, pool_states)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement statement = conn.prepareStatement(sql)) {
             statement.setString(1, player.getUuid().toString());
             statement.setString(2, player.getName());
@@ -297,6 +297,7 @@ public abstract class SqlStorage implements DataStorage {
             statement.setString(10, player.getActivePool());
             statement.setString(11, serializePending(player.getPending()));
             statement.setString(12, serializeHistory(player.getHistory()));
+            statement.setString(13, serializePoolStates(player.getPoolStates()));
             statement.executeUpdate();
         }
     }
@@ -325,6 +326,15 @@ public abstract class SqlStorage implements DataStorage {
             String historyText = rs.getString("history");
             for (LotteryPlayer.WinRecord rec : deserializeHistory(historyText)) {
                 player.getHistory().add(rec);
+            }
+        }
+        // v7：按奖池分账的状态；旧表没有该列时留空，由 state() 的兼容分支搬迁
+        if (hasColumn(rs, "pool_states")) {
+            String statesText = rs.getString("pool_states");
+            if (statesText != null && !statesText.trim().isEmpty()) {
+                for (String line : statesText.split("\n", -1)) {
+                    LotteryPlayer.decodePoolState(line, player.getPoolStates());
+                }
             }
         }
         return player;
@@ -416,6 +426,24 @@ public abstract class SqlStorage implements DataStorage {
             }
         }
         return result;
+    }
+
+    // ================================================================
+    //  按奖池状态的序列化（TEXT 列，每行一个奖池）
+    // ================================================================
+
+    protected String serializePoolStates(Map<String, LotteryPlayer.PoolState> states) {
+        if (states == null || states.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, LotteryPlayer.PoolState> entry : states.entrySet()) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(LotteryPlayer.encodePoolState(entry.getKey(), entry.getValue()));
+        }
+        return sb.toString();
     }
 
     protected UUID parseUuid(String input) {

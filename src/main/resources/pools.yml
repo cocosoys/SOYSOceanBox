@@ -1,0 +1,180 @@
+# ============================================================================
+#  SOYSOceanBox - 多奖池配置文件（config-version: 8）
+# ----------------------------------------------------------------------------
+#  本文件承载全部奖池：每个奖池既有自己的奖项列表，也有自己的行为规则与特效。
+#
+#  v7 起每个奖池「完全自洽」—— 以下规则都写在各自奖池块内，互不影响：
+#      cooldown-seconds  该池冷却
+#      cost              该池消耗（货币/点券）
+#      require           该池前置条件（权限/等级/物品）
+#      limits            该池每日 / 每周上限
+#      pity              该池保底（含本池保底奖项 id）
+#      broadcast         该池中奖全服广播
+#  v8 起新增可选的 effects 段：该池的抽奖 / 领取 / 大奖特效，
+#      可引用 effects.yml 的具名条目，也可就地内联书写，且能叠加多条。
+#
+#  lottery.yml 只保留全局项（TTL / 历史条数 / 默认池 / 切换开关）。
+#
+#  修改本文件后使用 /soceanboxadmin reload 重载（奖池属于热重载安全配置）。
+# ============================================================================
+
+config-version: 8
+
+# ============================================================
+#  多奖池（v7 结构）
+# ------------------------------------------------------------
+#  每个奖池 pools.<名称> 是一个配置块：
+#    enabled            是否启用（false 时对玩家不可见、不可抽取）
+#    start / end        限时窗口（yyyy-MM-dd HH:mm，服务器本地时区），留空为常驻
+#    cooldown-seconds   两次抽奖的最小间隔（秒），0 = 无冷却
+#    cost               该池消耗：enabled / type(money|points) / amount
+#    require            该池前置条件：permission / level / item{material,amount}
+#    limits             该池上限：daily{enabled,amount} / weekly{enabled,amount}
+#    pity               该池保底：enabled / after / pool[{id,weight}]（id 须在本池 rewards 内）
+#    broadcast          该池广播：enabled / below-weight（权重越小越稀有，0=不筛选）
+#    effects            该池特效（可选）：draw / claim / big-win 三个列表
+#    rewards            奖项列表（id / type / weight / display / amount / material ...）
+#
+#  提示：想让某池「无条件、免费」，把该池 cost.enabled 设为 false、
+#        require 三项留空即可，不会影响其他奖池。
+#
+#  effects 写法（整段可选，不写就沿用 effects.yml 的 defaults）：
+#    effects:
+#      draw:                      # 抽奖成功
+#        - draw_sound             # 字符串 = 引用 effects.yml 的 presets
+#        - particle: 'FIREWORKS_SPARK'   # 映射 = 就地内联
+#          count: 30
+#        - sound: 'BLOCK_NOTE_HARP'
+#          volume: 0.6
+#          pitch: 1.4
+#      claim: []                  # 显式空列表 = 该池领取时静默
+#      big-win:
+#        - bigwin_title
+#        - bigwin_sound
+#  同一列表内全部同时执行；标题只取最靠后一条；池内写了某场景就整条替换默认。
+# ============================================================
+pools:
+  default:
+    enabled: true
+    start: ''
+    end: ''
+    # ---- 该池行为规则 ----
+    cooldown-seconds: 3
+    cost:
+      enabled: true
+      type: points
+      amount: 100
+    require:
+      permission: ''
+      level: 0
+      item:
+        material: ''
+        amount: 1
+    limits:
+      daily:
+        enabled: false
+        amount: 50
+      weekly:
+        enabled: false
+        amount: 200
+    pity:
+      enabled: false
+      after: 50
+      pool:
+        - id: emerald_cmd
+          weight: 3
+        - id: diamond
+          weight: 1
+    broadcast:
+      enabled: true
+      below-weight: 15
+    # ---- 该池特效（可选；整段保持注释 = 沿用 effects.yml 的 defaults）----
+    # effects:
+    #   draw:
+    #     - draw_sound
+    #     - particle: 'FIREWORKS_SPARK'
+    #       count: 30
+    #   claim: []
+    #   big-win:
+    #     - bigwin_title
+    #     - bigwin_sound
+    # ---- 奖项 ----
+    rewards:
+      - id: coins
+        type: money
+        amount: 1000
+        weight: 40
+        display: '&e1000 金币'
+      - id: points
+        type: points
+        amount: 50
+        weight: 30
+        display: '&b50 点券'
+      - id: diamond
+        type: item
+        material: DIAMOND
+        amount: 1
+        weight: 20
+        display: '&b钻石 x1'
+      - id: emerald_cmd
+        type: command
+        command: 'give {player} minecraft:emerald 1'
+        weight: 10
+        display: '&a绿宝石 x1（指令发放）'
+
+  # 示例第二个奖池：管理员可用 /soceanboxadmin setpool <玩家> vip 指定
+  vip:
+    enabled: true
+    start: ''
+    end: ''
+    # ---- 该池行为规则（可与 default 完全不同）----
+    cooldown-seconds: 3
+    cost:
+      enabled: true
+      type: points
+      amount: 100
+    require:
+      permission: ''
+      level: 0
+      item:
+        material: ''
+        amount: 1
+    limits:
+      daily:
+        enabled: false
+        amount: 50
+      weekly:
+        enabled: false
+        amount: 200
+    pity:
+      enabled: false
+      after: 50
+      pool:
+        - id: vip_item
+          weight: 3
+        - id: vip_cmd
+          weight: 1
+    broadcast:
+      enabled: true
+      below-weight: 15
+    # ---- 奖项 ----
+    rewards:
+      - id: vip_money
+        type: money
+        amount: 5000
+        weight: 50
+        display: '&e5000 金币'
+      - id: vip_item
+        type: item
+        material: DIAMOND_BLOCK
+        amount: 1
+        weight: 30
+        display: '&d★ VIP 专属钻石块 ★'
+        name: '&d&l★ VIP 专属 ★'
+        lore:
+          - '&7尊贵身份的专属奖励'
+      - id: vip_cmd
+        type: command
+        command: 'give {player} minecraft:diamond 3'
+        weight: 20
+        display: '&b钻石 x3（指令发放）'

@@ -28,6 +28,14 @@ public class PendingReward {
     private Type type;
     private String display;
 
+    /**
+     * 产出该奖励的奖池名（v8 起记录）。
+     *
+     * <p>领取时据此选取该池的领取特效；老数据或后台手工发放没有池信息，
+     * 保持空串，由调用方回落到默认池。</p>
+     */
+    private String pool = "";
+
     /** 过期时间戳（毫秒），0 = 永不过期（仍可由配置决定）。 */
     private long expireAt;
 
@@ -91,6 +99,15 @@ public class PendingReward {
 
     public void setDisplay(String display) {
         this.display = display;
+    }
+
+    /** 产出该奖励的奖池名；无来源（老数据 / 后台手工发放）时为空串。 */
+    public String getPool() {
+        return pool == null ? "" : pool;
+    }
+
+    public void setPool(String pool) {
+        this.pool = pool == null ? "" : pool;
     }
 
     public double getValue() {
@@ -182,6 +199,7 @@ public class PendingReward {
         section.set("expire-at", expireAt);
         section.set("type", type.name());
         section.set("display", display);
+        section.set("pool", pool == null ? "" : pool);
         section.set("value", value);
         section.set("material", material);
         section.set("item-amount", itemAmount);
@@ -218,6 +236,8 @@ public class PendingReward {
             reward.type = Type.MONEY;
         }
         reward.display = section.getString("display", "");
+        // 老数据无 pool 键：保持空串，交付给默认池处理
+        reward.pool = section.getString("pool", "");
         reward.value = section.getDouble("value", 0);
         reward.material = section.getString("material");
         reward.itemAmount = section.getInt("item-amount", 1);

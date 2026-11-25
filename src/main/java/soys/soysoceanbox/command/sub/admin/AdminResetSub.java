@@ -52,11 +52,8 @@ public class AdminResetSub extends SubCommand {
             return;
         }
         lp.getPending().clear();
-        lp.setTotalDraws(0);
-        lp.setLastDrawTime(0L);
-        lp.setDailyCount(0);
-        lp.setWeeklyCount(0);
-        lp.setDrawsSinceBigWin(0);
+        // v7：冷却 / 日周计数 / 保底按奖池分账，统一由 manager 清零全部池
+        plugin.getLotteryManager().resetCounters(lp);
         plugin.getLotteryManager().save(lp);
         Text.send(sender, plugin.getMessageManager().get("admin.reset.success",
                 Placeholders.of("player", lp.getName()).build()));

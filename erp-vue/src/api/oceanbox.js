@@ -60,13 +60,7 @@ export function poolRecords(pool) {
   return request({ url: `/admin/pools/${pool}/records`, method: 'get' })
 }
 
-/* ================= 管理侧：设置 / 日志 / 背包 / 玩家 ================= */
-export function getSettings() {
-  return request({ url: '/admin/settings', method: 'get' })
-}
-export function saveSettings(data) {
-  return request({ url: '/admin/settings', method: 'put', data })
-}
+/* ================= 管理侧：日志 / 背包 / 玩家 ================= */
 export function getLogs() {
   return request({ url: '/admin/logs', method: 'get' })
 }
@@ -76,3 +70,6 @@ export function getInventory() {
 export function onlinePlayers() {
   return request({ url: '/admin/players', method: 'get' })
 }
+
+/* 配置文件在线编辑的 load/save 由 @/api/erp 提供（/erp/config/*），
+   经 @/views/soysoceanbox/config/mixins/configPage 统一消费，此处不再重复声明。 */

@@ -1,13 +1,21 @@
 import request from '@/utils/request'
+import { MCERP_HOST_API } from '@/api/login'
 
 /**
- * MCERP 宿主命名空间：getRouters 是 MCERP 主插件 ErpAuthController 端点
- * （菜单表 ⊕ 已登记 ERP 模块菜单合成）。附属插件自身命名空间下没有此端点。
+ * 读取 MCERP 主应用按当前凭证合成的路由树。
+ *
+ * 返回 AjaxResult.success(List<RouterVO>) → utils/request.js 的响应拦截器
+ * 返回整个 AjaxResult，故调用方取 res.data 即 RouterVO[]。
+ *
+ * ⚠️ 必须显式覆盖 baseURL：utils/request.js 的 axios 实例默认 baseURL 是本插件的
+ * apiBaseURL（/api/plugins/SOYSOceanBox），而 getRouters 登记在 MCERP 命名空间
+ * （ErpAuthController）。不覆盖会拼成
+ * /api/plugins/SOYSOceanBox/api/plugins/MCERP/auth/getRouters → 404。
+ *
+ * 该请求只在独立访问时发出：permission.js 在 wujie 模式下直接放行，
+ * 不会 dispatch GetInfo / GenerateRoutes。
  */
-const MCERP_HOST_API = '/api/plugins/MCERP'
-
-// 获取路由（走 MCERP 宿主命名空间，而非附属插件自身命名空间）
-export const getRouters = () => {
+export function getRouters() {
   return request({
     url: '/auth/getRouters',
     method: 'get',

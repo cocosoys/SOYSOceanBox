@@ -48,13 +48,12 @@ public class DrawSub extends SubCommand {
                 break;
             case NO_MONEY:
                 msg(player, "lottery.draw.no-money",
-                        Placeholders.of("amount",
-                                String.valueOf(plugin.getLotteryConfig().getCostAmount())).build());
+                        Placeholders.of("amount", String.valueOf(result.costAmount)).build());
                 break;
             case NO_POINTS:
                 msg(player, "lottery.draw.no-points",
                         Placeholders.of("amount",
-                                String.valueOf((int) Math.floor(plugin.getLotteryConfig().getCostAmount()))).build());
+                                String.valueOf((int) Math.floor(result.costAmount))).build());
                 break;
             case NO_VAULT:
                 msg(player, "lottery.draw.no-vault", null);
@@ -65,12 +64,12 @@ public class DrawSub extends SubCommand {
             case DAILY_LIMIT:
                 long leftSec = (long) Math.ceil(result.remainMillis / 1000.0);
                 msg(player, "lottery.draw.daily-limit",
-                        Placeholders.of("limit", plugin.getLotteryConfig().getDailyLimit())
+                        Placeholders.of("limit", result.limit)
                                 .and("seconds", leftSec).build());
                 break;
             case WEEKLY_LIMIT:
                 msg(player, "lottery.draw.weekly-limit",
-                        Placeholders.of("limit", plugin.getLotteryConfig().getWeeklyLimit()).build());
+                        Placeholders.of("limit", result.limit).build());
                 break;
             case NO_POOL:
                 msg(player, "lottery.draw.no-pool", null);

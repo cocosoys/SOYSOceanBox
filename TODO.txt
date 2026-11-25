@@ -2,7 +2,7 @@
 SOYSOceanBox 开发 TODO
 Spigot 1.12.2 抽奖插件（玩家指令抽奖 → 产出待领取奖励 → 领取）
 强制依赖: Vault（经济）/ PlayerPoints（点券）/ PlaceholderAPI
-最后更新: 2026-08-11
+最后更新: 2026-11-18
 ================================================================================
 
 图例:
@@ -65,26 +65,47 @@ Spigot 1.12.2 抽奖插件（玩家指令抽奖 → 产出待领取奖励 → �
 [x] 58 个被引用 message key 全部存在，无缺失（2026-08-12 复核：83 个键、Java 引用 63 个、0 缺失；en_US 83 键 0 孤儿）
 [x] 2026-08-11 复核扩展功能：messages.yml 92 键、Java 引用 69 个、0 缺失；en_US 92 键 0 孤儿（Node 校验脚本）
 [x] 源码无残留 /lottery 功能引用（仅保留别名 chou/抽奖）
+[x] 2026-08-11 复核三期功能（命令补全/过期TTL/历史统计）：messages.yml 109 键、Java 引用 65 个、0 缺失；en_US 109 键 0 孤儿（Python 校验脚本 tools_validate_messages.py）；mvn -o compile 通过
+[x] 2026-08-11 Web 层 spring 重构复核：mvn -o clean package BUILD SUCCESS；jar 校验 web 死代码 0 / spring 类 47；端点路径、@ApiName、JSON 字段（含扁平点分键与 amount 运行时类型）与原版逐一对齐
 [x] 新增单元测试 ConfigUpgraderTest（配置合并/升级逻辑，纯逻辑无需服务器）
+
+【Web 层规范化重构（spring 分层，2026-08-11）】
+[x] web 大单控（OceanBoxController ~1100 行）重构为 spring 分层：
+    controller（3 瘦控制器 Player/Admin/System，仅声明映射 + 纯委托 service）/
+    service（IPlayerLotteryService / IPoolAdminService / ISystemAdminService 接口）/
+    impl（3 实现类：业务逻辑 + OP 鉴权（AdminGuard）+ lottery.yml 读写集中，
+    Sync.run 主线程边界即"事务"，保存类保留写文件+reload 原子性）/
+    entity.vo（29 个 VO 实体，杜绝 Map<String,Object> 临时组装）/
+    util（Sync / WebTypeUtils / ItemSerializer / AdminGuard / DrawResultMapper）
+[x] JSON 契约保全：29 VO 全部类级 @JsonInclude(NON_NULL)（null 裁撤，与原 Map 只 put 存在字段一致）；
+    settings 嵌套块拆子 VO 但用 @JsonProperty 保留扁平点分键（limits.daily.enabled / require.item.material 等）；
+    reward/pending 的 amount 用 Object 保留 int/double 运行时类型；URL 路径与 @ApiName 逐一对齐
+[x] web 包 4 个旧文件整体移除；OceanBoxExpansion 迁至 spring 包，buildControllers 接线
+    [this, PlayerController, AdminController, SystemController]（service 实现手动 new 注入，不引入原生 Spring）
 
 
 ================================================================================
 二、待完成 / 规划中（TODO）
 ================================================================================
 
-【本地构建验证（用户环境执行，沙箱无 JDK/Maven）】
-[ ] 本地执行 mvn clean package，确认编译/测试通过
-[ ] 确认 Vault / PlayerPoints 仓库可达
-    （若报 org.black_ixx.playerpoints 找不到，需在 pom 加
-     https://repo.codemc.io/repository/maven-public/ 仓库）
-[ ] 服务端实测: 抽奖/领取/广播/上限/保底/多奖池/管理员指令
+【本地构建验证】
+[x] mvn clean package（JDK8 + Maven 3.9.9 离线）编译/打包通过
+    （2026-11-13 实测 BUILD SUCCESS，shaded jar 1,961,465 bytes / 93 源文件；
+     前端 npm.cmd run build:prod（Node22 + --openssl-legacy-provider）同步通过）
+    注: 构建环境已就绪——JDK 在 D:\WorkTools\JDK\8，Maven 3.9.9 在
+    D:\WorkTools\Maven\apache-maven-3.9.9，本地仓库在 .../apache-maven-3.9.9/repository；
+    Git Bash 会话若 coreutils 缺失，用 Java-direct plexus launcher + 反斜杠绝对路径绕过。
+[x] Vault / PlayerPoints 等 provided 依赖已在本地仓库缓存，离线构建可达
+[ ] 服务端实测（测试服已部署同版 jar，待手动重启后验收）:
+    抽奖/领取/广播/上限/保底/多奖池/管理员指令 + 三级菜单不白屏
+    + pools.yml 自动迁移 + 规则页与礼包页互不覆盖
 
 【交互体验增强】
 [ ] GUI 抽奖界面（Inventory GUI，点击抽奖/查看奖池）
 [ ] 抽奖动画 / 音效（抽中特效、播报音）
-[ ] 命令补全（TabCompleter: 玩家名、奖池名、子命令）
-[ ] 待领取奖励过期机制（可选 TTL）
-[ ] 抽奖历史 / 个人统计（总抽奖次数、中奖记录）
+[x] 命令补全（TabCompleter: 玩家名、奖池名、子命令）—— CommandDispatcher 顶层子命令补全 + 各 Sub.tabComplete；PoolSub 补奖池名、ClaimSub 补 all/claimId；玩家名由 SubCommand.onlinePlayerNames 助手提供
+[x] 待领取奖励过期机制（可选 TTL）—— lottery.yml pending.expire-after（秒，0=不过期）；PendingReward.expireAt 写入/读取；LotteryManager.pruneExpired 在 claim/list 惰性清理；list 显示剩余时间；config-version 升至 4 自动合并
+[x] 抽奖历史 / 个人统计（总抽奖次数、中奖记录）—— LotteryPlayer.history（WinRecord 编码 time·pool·display，history.keep 上限）；/soceanbox stats（总抽/日周上限/保底/冷却/待领/历史数）；/soceanbox history [count]（最近中奖，默认10最大100）；YAML/SQL 均持久化
 
 【配置与运维】
 [x] 多语言补全: en_US（messages_en_US.yml，83 键完整翻译；MessageManager 叠加支持列表键与 jar 资源回退）
@@ -114,5 +135,6 @@ Spigot 1.12.2 抽奖插件（玩家指令抽奖 → 产出待领取奖励 → �
   NBT/CMD、依赖降级、热重载、多语言脚手架、单元测试。
 - target/classes/ 中残留的旧 /lottery 文案为历史构建产物，
   下次 mvn clean package 会被重新生成，无需手动处理。
-- 工作区无 JDK/Maven，所有"编译/测试通过"需用户本地验证。
+- 构建环境已就绪（JDK8 + Maven 3.9.9 离线 + Node22 前端），
+  "编译/打包通过"已实测；功能正确性仍需测试服重启后实机验证。
 ================================================================================

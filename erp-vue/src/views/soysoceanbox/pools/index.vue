@@ -45,6 +45,7 @@
             <el-button size="mini" icon="el-icon-refresh-left" @click="openReset(row)">重置领取</el-button>
             <el-button size="mini" type="primary" icon="el-icon-goods" @click="openGift(row)">礼品配置</el-button>
             <el-button size="mini" icon="el-icon-setting" @click="openConfig(row)">配置</el-button>
+            <el-button size="mini" icon="el-icon-set-up" @click="openRules(row)">抽奖规则</el-button>
             <el-button size="mini" icon="el-icon-document" @click="openRecords(row)">领取记录</el-button>
             <el-button size="mini" :type="row.enabled ? 'info' : 'success'" @click="doToggle(row)">
               {{ row.enabled ? '禁用' : '启用' }}
@@ -141,11 +142,15 @@
 
     <!-- ============ 礼品配置 ============ -->
     <GiftConfigDialog :visible.sync="giftVisible" :pool="giftPool"/>
+
+    <!-- ============ 抽奖规则（每池独立） ============ -->
+    <PoolRulesDialog :visible.sync="rulesVisible" :pool="rulesPool" @saved="loadPools"/>
   </div>
 </template>
 
 <script>
 import GiftConfigDialog from './components/GiftConfigDialog.vue'
+import PoolRulesDialog from './components/PoolRulesDialog.vue'
 import {
   adminOverview, adminPools, onlinePlayers,
   getPool, drawFor, giveFor, getPoolConfig, savePoolConfig,
@@ -163,7 +168,7 @@ const SCOPE_OPTIONS = [
 
 export default {
   name: 'Pools',
-  components: { GiftConfigDialog },
+  components: { GiftConfigDialog, PoolRulesDialog },
   data() {
     return {
       loading: false,
@@ -173,6 +178,8 @@ export default {
       SCOPE_OPTIONS,
       // 礼品配置
       giftVisible: false, giftPool: '',
+      // 抽奖规则（每池独立）
+      rulesVisible: false, rulesPool: '',
       // 领取
       drawVisible: false, drawPool: '',
       drawForm: { mode: 'draw', player: '', times: 1, rewardId: '' },
@@ -226,6 +233,12 @@ export default {
     openGift(row) {
       this.giftPool = row.name
       this.giftVisible = true
+    },
+
+    /* 抽奖规则 */
+    openRules(row) {
+      this.rulesPool = row.name
+      this.rulesVisible = true
     },
 
     /* 领取 */

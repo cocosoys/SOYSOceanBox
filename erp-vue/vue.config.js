@@ -16,13 +16,15 @@ const baseUrl = process.env.VUE_APP_PROXY_TARGET || 'http://localhost:8080'
 const port = process.env.port || process.env.npm_config_port || 80 // 端口
 
 module.exports = {
-  // 生产 publicPath：ERP 部署在插件 dist 的 admin/ 子目录下（与用户页 dist/index.html 区分）。
-  // wujie 微前端 + 深层 URL 下必须使用绝对前缀；可用 VUE_APP_PUBLIC_PATH 覆盖。dev 保持根路径。
+  // 生产 publicPath：必须与 owner 插件名大小写一致（/web/plugins/SOYSOceanBox/，
+  // 框架按 plugin.yml 的 name 挂载且大小写敏感，小写会 404 全站静态资源）。
+  // 管理 SPA 位于 dist 根（history 模式 + 框架 SPA 回退），wujie 微前端 + 深层 URL 下
+  // 必须使用绝对前缀；可用 VUE_APP_PUBLIC_PATH 覆盖。dev 保持根路径。
   publicPath: process.env.NODE_ENV === "production"
-    ? (process.env.VUE_APP_PUBLIC_PATH || "/web/plugins/soysoceanbox/admin/")
+    ? (process.env.VUE_APP_PUBLIC_PATH || "/web/plugins/SOYSOceanBox/")
     : "/",
-  // 构建产物直接输出到插件资源目录 dist/admin（随 jar 打包，由 SOYS 框架 dist 托管）
-  outputDir: '../src/main/resources/dist/admin',
+  // 构建产物直接输出到插件资源目录 dist 根（随 jar 打包，由 SOYS 框架 dist 托管）
+  outputDir: '../src/main/resources/dist',
   // 静态资源 (js、css、img、fonts) 目录
   assetsDir: 'static',
   productionSourceMap: false,

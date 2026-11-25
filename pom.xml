@@ -16,7 +16,7 @@
         <java.version>1.8</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <skipUnitTests>false</skipUnitTests>
-        <soys.version>1.4.0</soys.version>
+        <soys.version>1.4.1</soys.version>
     </properties>
 
     <build>
@@ -156,6 +156,19 @@
             <version>${soys.version}</version>
             <scope>system</scope>
             <systemPath>${project.basedir}/../SOYSHTTPOverMC/core/target/SOYSHTTPOverMC-1_12-${soys.version}.jar</systemPath>
+        </dependency>
+
+        <!--
+            MCERP：ERP 统一控制台宿主。编译期需要 McerpExpansion / ErpMenus 类型，
+            运行时由服务器提供 MCERP 插件（plugin.yml softdepend，缺失时 ERP 菜单不登记、
+            网页与游戏内功能均不受影响）。system scope 不打包进本插件。
+        -->
+        <dependency>
+            <groupId>com.github.cocosoys.mc</groupId>
+            <artifactId>MCERP</artifactId>
+            <version>1.4.1</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/../MCERP/target/MCERP-1.4.1.jar</systemPath>
         </dependency>
 
         <!--

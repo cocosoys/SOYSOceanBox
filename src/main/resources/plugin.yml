@@ -13,6 +13,8 @@ depend:
 # SOYSHTTPOverMC 为可选的网页框架：存在时自动注册扩展（管理 ERP + 用户中心页面），不存在时不影响游戏内功能
 softdepend:
   - SOYSHTTPOverMC
+  # MCERP：ERP 统一控制台宿主。存在时把管理后台登记为侧边栏模块；缺失时仅跳过登记
+  - MCERP
 
 commands:
   soceanbox:
@@ -101,3 +103,61 @@ permissions:
       soysoceanbox.admin.setpool: true
       soysoceanbox.admin.rates: true
       soysoceanbox.admin.rank: true
+
+  # ============================================================
+  #  ERP 管理台权限（与 @ApiPermission / 菜单 perms 节点逐一对应，默认 OP）
+  #  非 OP 精细授权：单独授予下列节点，或一次性授予合集 soysoceanbox:erp
+  # ============================================================
+  "soysoceanbox:erp":
+    description: ERP 管理台权限合集（菜单入口 + 礼包/规则/日志/配置全部端点）
+    default: op
+    children:
+      "soysoceanbox:erp:menu": true
+      "soysoceanbox:erp:pools:list": true
+      "soysoceanbox:erp:pools:edit": true
+      "soysoceanbox:erp:pools:draw": true
+      "soysoceanbox:erp:pools:give": true
+      "soysoceanbox:erp:pools:reset": true
+      "soysoceanbox:erp:system:list": true
+      "soysoceanbox:erp:system:edit": true
+      "soysoceanbox:erp:system:log": true
+      "soysoceanbox:erp:config:list": true
+      "soysoceanbox:erp:config:query": true
+      "soysoceanbox:erp:config:edit": true
+
+  "soysoceanbox:erp:menu":
+    description: 允许在 ERP 侧边栏看到「海洋宝箱」模块入口
+    default: op
+  "soysoceanbox:erp:pools:list":
+    description: 允许查看礼包列表与奖池配置
+    default: op
+  "soysoceanbox:erp:pools:edit":
+    description: 允许新增 / 修改 / 启停奖池
+    default: op
+  "soysoceanbox:erp:pools:draw":
+    description: 允许在管理台试抽奖池
+    default: op
+  "soysoceanbox:erp:pools:give":
+    description: 允许在管理台直接发放奖励
+    default: op
+  "soysoceanbox:erp:pools:reset":
+    description: 允许在管理台重置玩家档案
+    default: op
+  "soysoceanbox:erp:system:list":
+    description: 允许查看概览 / 背包 / 玩家列表
+    default: op
+  "soysoceanbox:erp:system:edit":
+    description: 允许查看与修改抽奖规则
+    default: op
+  "soysoceanbox:erp:system:log":
+    description: 允许查询操作日志
+    default: op
+  "soysoceanbox:erp:config:list":
+    description: 允许查看插件配置文件清单
+    default: op
+  "soysoceanbox:erp:config:query":
+    description: 允许读取插件配置文件内容
+    default: op
+  "soysoceanbox:erp:config:edit":
+    description: 允许保存插件配置文件
+    default: op

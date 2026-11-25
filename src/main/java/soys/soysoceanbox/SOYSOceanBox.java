@@ -15,7 +15,8 @@ import soys.soysoceanbox.config.LotteryConfig;
 import soys.soysoceanbox.config.MessageManager;
 import soys.soysoceanbox.lottery.LotteryManager;
 import soys.soysoceanbox.storage.StorageManager;
-import soys.soysoceanbox.web.OceanBoxExpansion;
+import soys.soysoceanbox.spring.OceanBoxExpansion;
+import soys.soysoceanbox.spring.erp.OceanBoxErpExpansion;
 
 import java.util.logging.Level;
 
@@ -34,6 +35,7 @@ public final class SOYSOceanBox extends JavaPlugin {
     private LotteryManager lotteryManager;
     private PlaceholderHook placeholderHook;
     private OceanBoxExpansion webExpansion;
+    private OceanBoxErpExpansion erpExpansion;
 
     public static SOYSOceanBox getInstance() {
         return instance;
@@ -67,6 +69,13 @@ public final class SOYSOceanBox extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (erpExpansion != null) {
+            try {
+                erpExpansion.unregister();
+            } catch (Throwable ignored) {
+                // 卸载阶段忽略异常
+            }
+        }
         if (webExpansion != null) {
             try {
                 webExpansion.unregister();
@@ -158,9 +167,44 @@ public final class SOYSOceanBox extends JavaPlugin {
                 getLogger().info("SOYSHTTPOverMC 网页扩展已注册（管理 ERP + 用户中心）。");
             } else {
                 getLogger().warning("SOYSHTTPOverMC 网页扩展注册失败（identifier 冲突或框架未就绪）。");
+                return;
             }
         } catch (Throwable t) {
             getLogger().warning("SOYSHTTPOverMC 网页扩展注册异常: " + t.getMessage());
+            return;
+        }
+        registerErpExpansion();
+    }
+
+    /**
+     * 登记 MCERP 控制台模块（侧边栏「海洋宝箱」）。
+     *
+     * <p>MCERP 判定"是否 ERP 模块"= {@code instanceof McerpExpansion}，故必须由继承
+     * {@code McerpExpansion} 的 {@link OceanBoxErpExpansion} 完成登记；本类的
+     * {@link OceanBoxExpansion} 只负责端点与 dist 托管。</p>
+     *
+     * <p>MCERP 缺失时该方法直接返回、不触碰 {@link OceanBoxErpExpansion}
+     * （其父类位于 MCERP jar，实例化会抛 NoClassDefFoundError），
+     * 网页与游戏内功能继续正常工作。</p>
+     */
+    private void registerErpExpansion() {
+        Plugin mcerp = getServer().getPluginManager().getPlugin("MCERP");
+        if (mcerp == null) {
+            getLogger().info("未检测到 MCERP，跳过 ERP 控制台模块登记（网页与游戏内功能不受影响）。");
+            return;
+        }
+        try {
+            erpExpansion = new OceanBoxErpExpansion(this);
+            if (erpExpansion.register()) {
+                getLogger().info("MCERP 控制台模块已登记: " + erpExpansion.getIdentifier()
+                        + "（侧边栏「海洋宝箱」）");
+            } else {
+                getLogger().warning("MCERP 控制台模块登记失败（identifier 冲突或 MCERP 未就绪）。");
+                erpExpansion = null;
+            }
+        } catch (Throwable t) {
+            erpExpansion = null;
+            getLogger().warning("MCERP 控制台模块登记异常: " + t.getMessage());
         }
     }
 

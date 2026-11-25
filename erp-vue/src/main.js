@@ -18,7 +18,7 @@ import '@/assets/styles/index.scss' // global css
 import '@/assets/styles/ruoyi.scss' // ruoyi css
 import App from './App'
 import store from './store'
-import router, { wujieRoutes } from './router'
+import router from './router'
 import directive from './directive' // directive
 import plugins from './plugins' // plugins
 import { download } from '@/utils/request'
@@ -68,9 +68,51 @@ Vue.use(plugins)
  * please remove it before going online! ! !
  */
 
+// wujie 以 shadow DOM 承载子应用：Element 的 popper 默认 append 到 shadow body，
+// 其偏移按 shadow 文档坐标计算，但 position:fixed 最终按宿主视口渲染，导致下拉层整体偏移。
+// Element 只把 $ELEMENT 用于 size，不识别 popperAppendToBody；同时 popper 只要检测到
+// 祖先有 fixed（如 el-dialog__wrapper）就会用 fixed 定位。这里统一改为：
+// 1) popper 不 append 到 body；2) forceAbsolute 强制绝对定位，让计算与渲染在同一坐标系。
+const isWujie = typeof window !== 'undefined' && !!window.__POWERED_BY_WUJIE__
+
 Vue.use(Element, {
   size: Cookies.get('size') || 'medium' // set element-ui default size
 })
+
+if (isWujie) {
+  const popperAppendToBodyProps = {
+    ElSelect: 'popperAppendToBody',
+    ElAutocomplete: 'popperAppendToBody',
+    ElDatePicker: 'appendToBody',
+    ElTimePicker: 'appendToBody',
+    ElCascader: 'appendToBody'
+  }
+  const forceAbsolutePopperOptions = () => ({ gpuAcceleration: false, forceAbsolute: true })
+  // 递归处理组件及其局部子组件（el-select-menu 这类内部组件各自持有 props 副本）
+  const patchPopperOptions = (options, depth) => {
+    if (!options || typeof options !== 'object' || depth > 3) return
+    const props = options.props
+    if (props && props.popperOptions && typeof props.popperOptions.default === 'function') {
+      props.popperOptions.default = forceAbsolutePopperOptions
+    }
+    if (options.components) {
+      Object.keys(options.components).forEach(key => {
+        const child = options.components[key]
+        patchPopperOptions(child && child.options ? child.options : child, depth + 1)
+      })
+    }
+  }
+  Object.keys(Vue.options.components).forEach(name => {
+    const ctor = Vue.options.components[name]
+    const options = ctor && ctor.options
+    if (!options) return
+    const key = popperAppendToBodyProps[name]
+    if (key && options.props && options.props[key] && 'default' in options.props[key]) {
+      options.props[key].default = false
+    }
+    patchPopperOptions(options, 0)
+  })
+}
 
 Vue.config.productionTip = false
 
@@ -80,8 +122,10 @@ Vue.config.productionTip = false
  */
 if (typeof window !== 'undefined' && window.SoysAuth) {
   window.SoysAuth.onLoginSuccess = function (player, mode) {
-    if (window.location.hash.indexOf('#/login') >= 0) {
-      window.location.href = './index'
+    // hash 模式下不能用 location.href 拼相对地址（会把入口页与 hash 路由一起改写坏），
+    // 统一走 vue-router：登录页原地回首页，其他页面（401 弹窗补登）刷新当前页重发请求。
+    if (router.currentRoute.path === '/login') {
+      router.push('/')
     } else {
       window.location.reload()
     }
@@ -89,7 +133,6 @@ if (typeof window !== 'undefined' && window.SoysAuth) {
 }
 
 // wujie 微前端：主应用卸载子应用时销毁实例，卸载后再重新挂载
-const isWujie = typeof window !== 'undefined' && !!window.__POWERED_BY_WUJIE__
 let vm = null
 let busOff = null
 function mount() {
@@ -104,9 +147,10 @@ if (isWujie) {
   // wujie 生命周期钩子：mount 时接收主应用 props（含初始 path），并监听路由切换
   window.__WUJIE_MOUNT = (props) => {
     mount()
-    // wujie 模式下侧边栏直接用 wujieRoutes（不调 GenerateRoutes，避免与主应用菜单重复）
-    store.commit('SET_SIDEBAR_ROUTERS', wujieRoutes)
-    // 初始路由：主应用传 path 则跳过去（如 /soyshttpovermcerp/group）
+    // wujie 模式下由主应用 MCERP 提供侧边栏，子应用只用 EmptyLayout 渲染页面内容，
+    // 不挂载 Sidebar / TopNav / Settings / Breadcrumb（layout/index.vue 才有这些组件）。
+    // 业务路由已在 router/index.js 静态注册，此处不再提交任何静态菜单表。
+    // 初始路由：主应用传 path 则直接跳过去（如 /soysoceanboxerp/pools）
     if (props && props.path && router.currentRoute.path !== props.path) {
       router.push(props.path)
     }

@@ -1,0 +1,75 @@
+package soys.soysoceanbox.spring.entity.vo;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.io.Serializable;
+
+/**
+ * 奖池规则视图对象（{@code GET /admin/pools/{pool}/config} 返回体）。
+ *
+ * <p>字段与历史 Map 一致：name/enabled/start/end/status。</p>
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class PoolConfigVO implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    private String name;
+    private boolean enabled;
+    private String start;
+    private String end;
+    private String status;
+    /** v7：该池自身的行为规则（冷却/消耗/条件/限额/保底/广播）。 */
+    private PoolRulesVO rules;
+
+    public PoolConfigVO() {
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public String getStart() {
+        return start;
+    }
+
+    public void setStart(String start) {
+        this.start = start;
+    }
+
+    public String getEnd() {
+        return end;
+    }
+
+    public void setEnd(String end) {
+        this.end = end;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public PoolRulesVO getRules() {
+        return rules;
+    }
+
+    public void setRules(PoolRulesVO rules) {
+        this.rules = rules;
+    }
+}

@@ -132,7 +132,17 @@ public class RewardDef {
      * 将配置定义固化为一条待领取奖励。
      */
     public PendingReward createPending() {
+        return createPending("");
+    }
+
+    /**
+     * 将配置定义固化为一条待领取奖励，并记录产出它的奖池。
+     *
+     * @param pool 奖池名；为空表示无来源（后台手工发放），领取时回落默认池特效
+     */
+    public PendingReward createPending(String pool) {
         PendingReward reward = new PendingReward();
+        reward.setPool(pool);
         reward.setType(type);
         reward.setDisplay(display);
         reward.setValue(value);

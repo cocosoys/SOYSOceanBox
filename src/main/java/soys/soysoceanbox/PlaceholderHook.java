@@ -18,7 +18,9 @@ import soys.soysoceanbox.lottery.LotteryPlayer;
  *   %soysoceanbox_pity_left%      距触发保底还差次数（未启用保底时为 ∞）
  *   %soysoceanbox_cooldown_left%  冷却剩余秒数（向上取整）
  *   %soysoceanbox_cooldown_left_ms% 冷却剩余毫秒
- * </p>
+ *
+ * <p>v7 起上述按池统计的变量（daily/weekly/pity/cooldown/last_draw）
+ * 均按「玩家当前生效奖池」输出；不同奖池的计数互不加总。</p>
  */
 public class PlaceholderHook extends PlaceholderExpansion {
 
@@ -73,7 +75,7 @@ public class PlaceholderHook extends PlaceholderExpansion {
             case "total_draws":
                 return String.valueOf(lp.getTotalDraws());
             case "last_draw":
-                return String.valueOf(lp.getLastDrawTime());
+                return String.valueOf(plugin.getLotteryManager().getLastDrawTimeNow(lp));
             case "daily_left": {
                 int r = plugin.getLotteryManager().getDailyRemaining(lp);
                 return r < 0 ? "∞" : String.valueOf(r);

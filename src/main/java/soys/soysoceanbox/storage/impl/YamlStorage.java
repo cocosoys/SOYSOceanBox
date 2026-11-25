@@ -220,6 +220,16 @@ public class YamlStorage implements DataStorage {
             }
             config.set(base + ".history", encoded);
         }
+
+        // v7：按奖池分账的状态（冷却 / 日周计数 / 保底），编码为单行文本列表
+        config.set(base + ".pool_states", null);
+        if (!player.getPoolStates().isEmpty()) {
+            List<String> encoded = new ArrayList<>();
+            for (Map.Entry<String, LotteryPlayer.PoolState> entry : player.getPoolStates().entrySet()) {
+                encoded.add(LotteryPlayer.encodePoolState(entry.getKey(), entry.getValue()));
+            }
+            config.set(base + ".pool_states", encoded);
+        }
     }
 
     private LotteryPlayer deserialize(UUID id, ConfigurationSection section) {
@@ -251,6 +261,14 @@ public class YamlStorage implements DataStorage {
                 if (rec != null) {
                     player.getHistory().add(rec);
                 }
+            }
+        }
+
+        // v7：读回按池分账的状态；旧档没有该列表时为空，靠 state() 的兼容分支搬迁
+        List<String> poolStates = section.getStringList("pool_states");
+        if (poolStates != null) {
+            for (String encoded : poolStates) {
+                LotteryPlayer.decodePoolState(encoded, player.getPoolStates());
             }
         }
         return player;

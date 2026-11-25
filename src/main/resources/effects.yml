@@ -1,0 +1,107 @@
+# ============================================================================
+#  SOYSOceanBox - 音效 / 粒子 / 标题特效库（config-version: 8）
+# ----------------------------------------------------------------------------
+#  本文件只负责「怎么播」，不再决定「什么时候播」：
+#      presets    具名条目，可被 defaults 与 pools.yml 的 effects 列表引用
+#      defaults   全局默认挂载，奖池没有覆盖某个场景时使用
+#
+#  一个条目可以同时声明 sound / particle / title，解析时会拆成多个原子特效，
+#  因此「引用一条 = 同时播音效和粒子」。
+#
+#  可用的场景（与代码播放点一一对应）：
+#      draw      抽奖成功
+#      claim     领取成功（按产出该奖励的奖池选择）
+#      big-win   大额中奖触发全服广播时额外播放
+#
+#  音效名使用 Spigot 1.12.2 的 Sound 枚举名；粒子名使用 Particle 枚举名。
+#  名称写错不会报错崩溃，只会在控制台告警并跳过该条。
+#
+#  修改本文件后执行 /soceanboxadmin reload 生效（属于热重载安全配置）。
+# ============================================================================
+
+config-version: 8
+
+# ============================================================
+#  具名条目
+# ------------------------------------------------------------
+#  每条可包含以下字段（全部可选，按需组合）：
+#    sound:     音效名            volume / pitch
+#    particle:  粒子名            count / offset-x / offset-y / offset-z / extra
+#    title:     主标题            subtitle / fade-in / stay / fade-out
+#  显式 enabled: false 可单独关掉该条里的音效或粒子。
+# ============================================================
+presets:
+
+  # ---------- 抽奖成功：音效 ----------
+  draw_sound:
+    sound: 'ENTITY_EXPERIENCE_ORB_PICKUP'
+    volume: 1.0
+    pitch: 1.0
+
+  # ---------- 抽奖成功：粒子 ----------
+  draw_particles:
+    particle: 'VILLAGER_HAPPY'
+    count: 15
+    offset-x: 0.5
+    offset-y: 1.0
+    offset-z: 0.5
+    extra: 0.1
+
+  # ---------- 领取成功 ----------
+  claim_sound:
+    sound: 'ENTITY_ITEM_PICKUP'
+    volume: 1.0
+    pitch: 1.2
+
+  # ---------- 大额中奖：标题 ----------
+  bigwin_title:
+    title: '&6&l恭喜中奖！'
+    subtitle: '&e获得 {reward}'
+    fade-in: 10
+    stay: 40
+    fade-out: 10
+
+  # ---------- 大额中奖：专属音效 ----------
+  bigwin_sound:
+    sound: 'ENTITY_ENDERDRAGON_GROWL'
+    volume: 1.0
+    pitch: 0.8
+
+  # ---------- 以下为示例条目，默认未被引用，可按需在池里挂载 ----------
+  fireworks_particles:
+    particle: 'FIREWORKS_SPARK'
+    count: 30
+    offset-x: 1.0
+    offset-y: 1.0
+    offset-z: 1.0
+    extra: 0.2
+
+  note_pluck_sound:
+    sound: 'BLOCK_NOTE_PLING'
+    volume: 0.6
+    pitch: 1.4
+
+# ============================================================
+#  全局默认挂载
+# ------------------------------------------------------------
+#  列表项写「条目名」= 引用 presets；写映射 = 就地内联书写。
+#  同一列表内全部同时执行：音效全播、粒子全生成，标题只取最后一条。
+#
+#  奖池若在自己的配置块里写了 effects.<场景>，会整条替换这里的默认；
+#  写 effects.<场景>: [] 表示该池该场景静默。
+# ============================================================
+defaults:
+
+  # 抽奖成功：经验球音 + 村民开心粒子
+  draw:
+    - draw_sound
+    - draw_particles
+
+  # 领取成功：物品拾取音
+  claim:
+    - claim_sound
+
+  # 大额中奖：标题 + 末影龙吼
+  big-win:
+    - bigwin_title
+    - bigwin_sound

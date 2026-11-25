@@ -3,7 +3,7 @@ package soys.soysoceanbox.command.sub.admin;
 import org.bukkit.command.CommandSender;
 import soys.soysoceanbox.SOYSOceanBox;
 import soys.soysoceanbox.command.SubCommand;
-import soys.soysoceanbox.lottery.LotteryMath;
+import soys.soysoceanbox.lottery.LotteryManager;
 import soys.soysoceanbox.lottery.LotteryPlayer;
 
 import java.util.ArrayList;
@@ -63,18 +63,16 @@ public class AdminRankSub extends SubCommand {
         top = Math.max(1, Math.min(top, 100));
 
         List<LotteryPlayer> players = new ArrayList<>(plugin.getStorageManager().getAllPlayersSafe());
-        final String todayKey = LotteryMath.dailyKey();
-        final String weekKey = LotteryMath.weeklyKey();
+        // v7：计数按池分账，日/周榜按「该玩家所有池合计」统计
+        final LotteryManager mgr = plugin.getLotteryManager();
 
         Comparator<LotteryPlayer> cmp;
         switch (scope) {
             case "daily":
-                cmp = Comparator.comparingInt(
-                        (LotteryPlayer lp) -> todayKey.equals(lp.getDailyKey()) ? lp.getDailyCount() : 0).reversed();
+                cmp = Comparator.comparingInt(mgr::getDailyCountTotal).reversed();
                 break;
             case "weekly":
-                cmp = Comparator.comparingInt(
-                        (LotteryPlayer lp) -> weekKey.equals(lp.getWeeklyKey()) ? lp.getWeeklyCount() : 0).reversed();
+                cmp = Comparator.comparingInt(mgr::getWeeklyCountTotal).reversed();
                 break;
             default:
                 cmp = Comparator.comparingInt(LotteryPlayer::getTotalDraws).reversed();
@@ -95,10 +93,10 @@ public class AdminRankSub extends SubCommand {
             int value;
             switch (scope) {
                 case "daily":
-                    value = todayKey.equals(lp.getDailyKey()) ? lp.getDailyCount() : 0;
+                    value = mgr.getDailyCountTotal(lp);
                     break;
                 case "weekly":
-                    value = weekKey.equals(lp.getWeeklyKey()) ? lp.getWeeklyCount() : 0;
+                    value = mgr.getWeeklyCountTotal(lp);
                     break;
                 default:
                     value = lp.getTotalDraws();

@@ -7,6 +7,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import soys.soysoceanbox.SOYSOceanBox;
+import soys.soysoceanbox.config.EffectSpec;
 import soys.soysoceanbox.config.LotteryConfig;
 import soys.soysoceanbox.util.NbtHelper;
 import soys.soysoceanbox.util.Text;
@@ -153,20 +154,60 @@ public class LotteryManager {
         public long remainMillis;
         /** 前置条件校验失败时携带所需条件对象，供指令层提示。 */
         public LotteryConfig.Requirement requirement;
+        /** 该池单次抽奖消耗数量（NO_MONEY / NO_POINTS 时用于提示）。 */
+        public double costAmount;
+        /** 该池的日/周上限数量（DAILY_LIMIT / WEEKLY_LIMIT 时用于提示）。 */
+        public int limit;
 
         DrawResult(DrawStatus status) {
             this.status = status;
         }
     }
 
+    /**
+     * 计算玩家当前实际生效的奖池：优先其选中池，其次默认池，
+     * 再退到任意一个处于生效状态的池；全部不可用时返回 null。
+     */
+    public String resolveEffectivePool(LotteryPlayer lp) {
+        LotteryConfig cfg = plugin.getLotteryConfig();
+        String preferred = lp == null ? "" : lp.getActivePool();
+        if (preferred == null || preferred.isEmpty()) {
+            preferred = cfg.getDefaultPoolName();
+        }
+        List<String> active = cfg.getActivePoolNames();
+        if (active.contains(preferred)) {
+            return preferred;
+        }
+        if (active.contains(cfg.getDefaultPoolName())) {
+            return cfg.getDefaultPoolName();
+        }
+        return active.isEmpty() ? null : active.get(0);
+    }
+
+    /**
+     * 抽奖主流程。v7 起每个奖池完全自洽，顺序固定为：
+     * 选池 → 该池规则（冷却 / 条件 / 日限 / 周限）→ 扣费 → 抽取 → 池内保底 → 记账 → 效果。
+     * <p>选池与全部校验都在扣费之前完成，池不可用时绝不扣费。</p>
+     */
     public DrawResult draw(Player player) {
         LotteryPlayer lp = getOrLoad(player);
-        soys.soysoceanbox.config.LotteryConfig cfg = plugin.getLotteryConfig();
+        LotteryConfig cfg = plugin.getLotteryConfig();
 
-        // ---- 冷却 ----
-        int cooldown = cfg.getCooldownSeconds();
+        // ---- 1. 先选池：不存在 / 关闭 / 不在时间窗 → 直接失败，未扣任何费用 ----
+        String pool = resolveEffectivePool(lp);
+        if (pool == null) {
+            return new DrawResult(DrawStatus.NO_POOL);
+        }
+        List<RewardDef> rewards = cfg.getRewardPool(pool);
+        if (rewards.isEmpty()) {
+            return new DrawResult(DrawStatus.NO_POOL);
+        }
+        LotteryPlayer.PoolState st = lp.state(pool);
+
+        // ---- 2. 冷却（该池独立）----
+        int cooldown = cfg.getCooldownSeconds(pool);
         if (cooldown > 0) {
-            long elapsed = System.currentTimeMillis() - lp.getLastDrawTime();
+            long elapsed = System.currentTimeMillis() - st.lastDrawTime;
             long need = cooldown * 1000L;
             if (elapsed < need) {
                 DrawResult r = new DrawResult(DrawStatus.COOLDOWN);
@@ -175,8 +216,8 @@ public class LotteryManager {
             }
         }
 
-        // ---- 抽奖前置条件 ----
-        LotteryConfig.Requirement req = cfg.getDrawRequirement();
+        // ---- 3. 抽奖前置条件（该池独立）----
+        LotteryConfig.Requirement req = cfg.getDrawRequirement(pool);
         if (req != null) {
             LotteryConfig.Requirement failed = checkRequirement(player, req);
             if (failed != null) {
@@ -186,35 +227,39 @@ public class LotteryManager {
             }
         }
 
-        // ---- 每日上限 ----
-        if (cfg.isDailyLimitEnabled()) {
-            rolloverDaily(lp);
-            if (lp.getDailyCount() >= cfg.getDailyLimit()) {
+        // ---- 4. 每日上限（该池独立）----
+        if (cfg.isDailyLimitEnabled(pool)) {
+            rolloverDaily(st);
+            if (st.dailyCount >= cfg.getDailyLimit(pool)) {
                 DrawResult r = new DrawResult(DrawStatus.DAILY_LIMIT);
                 r.remainMillis = LotteryMath.millisUntilNextDay();
+                r.limit = cfg.getDailyLimit(pool);
                 return r;
             }
         }
 
-        // ---- 每周上限 ----
-        if (cfg.isWeeklyLimitEnabled()) {
-            rolloverWeekly(lp);
-            if (lp.getWeeklyCount() >= cfg.getWeeklyLimit()) {
+        // ---- 5. 每周上限（该池独立）----
+        if (cfg.isWeeklyLimitEnabled(pool)) {
+            rolloverWeekly(st);
+            if (st.weeklyCount >= cfg.getWeeklyLimit(pool)) {
                 DrawResult r = new DrawResult(DrawStatus.WEEKLY_LIMIT);
+                r.limit = cfg.getWeeklyLimit(pool);
                 return r;
             }
         }
 
-        // ---- 消耗 ----
-        if (cfg.isCostEnabled()) {
-            String type = cfg.getCostType();
-            double amount = cfg.getCostAmount();
+        // ---- 6. 扣费（该池定价；此处池已确认可用，不会白扣）----
+        if (cfg.isCostEnabled(pool)) {
+            String type = cfg.getCostType(pool);
+            double amount = cfg.getCostAmount(pool);
             if ("money".equals(type)) {
                 if (economy == null) {
                     return new DrawResult(DrawStatus.NO_VAULT);
                 }
                 if (!economy.has(player, amount)) {
-                    return new DrawResult(DrawStatus.NO_MONEY);
+                    DrawResult r = new DrawResult(DrawStatus.NO_MONEY);
+                    r.costAmount = amount;
+                    return r;
                 }
                 economy.withdrawPlayer(player, amount);
             } else {
@@ -223,44 +268,22 @@ public class LotteryManager {
                 }
                 int need = (int) Math.floor(amount);
                 if (pointsApi.look(player.getUniqueId()) < need) {
-                    return new DrawResult(DrawStatus.NO_POINTS);
+                    DrawResult r = new DrawResult(DrawStatus.NO_POINTS);
+                    r.costAmount = amount;
+                    return r;
                 }
                 pointsApi.take(player.getUniqueId(), need);
             }
         }
 
-        // ---- 选择奖池（仅限当前生效的限时奖池）----
-        String poolName = lp.getActivePool();
-        if (poolName == null || poolName.isEmpty()) {
-            poolName = cfg.getDefaultPoolName();
-        }
-        List<String> activePools = cfg.getActivePoolNames();
-        String effectivePool;
-        if (activePools.contains(poolName)) {
-            effectivePool = poolName;
-        } else if (activePools.contains(cfg.getDefaultPoolName())) {
-            effectivePool = cfg.getDefaultPoolName();
-        } else if (!activePools.isEmpty()) {
-            effectivePool = activePools.get(0);
-        } else {
-            effectivePool = null;
-        }
-        if (effectivePool == null) {
-            return new DrawResult(DrawStatus.NO_POOL);
-        }
-        List<RewardDef> pool = cfg.getRewardPool(effectivePool);
-        if (pool.isEmpty()) {
-            return new DrawResult(DrawStatus.NO_POOL);
-        }
-
-        // ---- 保底：达到阈值则限制到保底池（按保底池独立权重抽取） ----
-        List<RewardDef> eligible = pool;
-        if (cfg.isPityEnabled()) {
-            List<soys.soysoceanbox.config.LotteryConfig.PityEntry> pity = cfg.getPityPool();
-            if (!pity.isEmpty() && lp.getDrawsSinceBigWin() >= cfg.getPityAfter()) {
+        // ---- 7. 保底：该池进度达到阈值时限制到本池保底奖项（只认本池 id）----
+        List<RewardDef> eligible = rewards;
+        if (cfg.isPityEnabled(pool)) {
+            List<LotteryConfig.PityEntry> pity = cfg.getPityPool(pool);
+            if (!pity.isEmpty() && st.drawsSinceBigWin >= cfg.getPityAfter(pool)) {
                 List<RewardDef> pityPool = new ArrayList<>();
-                for (soys.soysoceanbox.config.LotteryConfig.PityEntry e : pity) {
-                    RewardDef d = findInPool(pool, e.id);
+                for (LotteryConfig.PityEntry e : pity) {
+                    RewardDef d = findInPool(rewards, e.id);
                     if (d != null) {
                         pityPool.add(d.withWeight(e.weight));
                     }
@@ -271,52 +294,55 @@ public class LotteryManager {
             }
         }
 
+        // ---- 8. 抽取 ----
         RewardDef def = cfg.rollReward(eligible);
         if (def == null) {
             return new DrawResult(DrawStatus.NO_POOL);
         }
 
-        // ---- 记账 ----
-        PendingReward reward = def.createPending();
+        // ---- 9. 记账（该池）----
+        long now = System.currentTimeMillis();
+        // 记录产出池，领取时据此播放该池的领取特效
+        PendingReward reward = def.createPending(pool);
         // 待领取奖励过期时间（TTL）：0 表示不过期
         int expireSec = cfg.getPendingExpireSeconds();
         if (expireSec > 0) {
-            reward.setExpireAt(System.currentTimeMillis() + expireSec * 1000L);
+            reward.setExpireAt(now + expireSec * 1000L);
         }
         lp.addPending(reward);
         // 个人中奖记录（history.keep > 0 时记录并封顶）
         int keep = cfg.getHistoryKeep();
         if (keep > 0) {
-            lp.addWin(System.currentTimeMillis(), effectivePool, reward.getDisplay(), keep);
+            lp.addWin(now, pool, reward.getDisplay(), keep);
         }
         lp.addDraw();
-        lp.setLastDrawTime(System.currentTimeMillis());
-        if (cfg.isDailyLimitEnabled()) {
-            rolloverDaily(lp);
-            lp.setDailyCount(lp.getDailyCount() + 1);
+        st.lastDrawTime = now;
+        if (cfg.isDailyLimitEnabled(pool)) {
+            rolloverDaily(st);
+            st.dailyCount += 1;
         }
-        if (cfg.isWeeklyLimitEnabled()) {
-            rolloverWeekly(lp);
-            lp.setWeeklyCount(lp.getWeeklyCount() + 1);
+        if (cfg.isWeeklyLimitEnabled(pool)) {
+            rolloverWeekly(st);
+            st.weeklyCount += 1;
         }
-        // 保底计数：中保底池则清零，否则累加
-        if (cfg.isPityEnabled() && cfg.isPityReward(def.getId())) {
-            lp.setDrawsSinceBigWin(0);
+        // 保底计数：抽中本池保底奖项则清零，否则累加
+        if (cfg.isPityEnabled(pool) && cfg.isPityReward(pool, def.getId())) {
+            st.drawsSinceBigWin = 0;
         } else {
-            lp.setDrawsSinceBigWin(lp.getDrawsSinceBigWin() + 1);
+            st.drawsSinceBigWin += 1;
         }
 
         save(lp);
 
-        // ---- 抽奖成功音效与粒子 ----
-        playDrawEffects(player);
+        // ---- 10. 抽奖成功音效与粒子（该池）----
+        playDrawEffects(player, pool);
 
-        // ---- 全服广播大额中奖（含标题与专属音效）----
-        if (cfg.isBroadcastBigWin()) {
-            int below = cfg.getBroadcastBelowWeight();
+        // ---- 11. 全服广播（该池独立的开关与权重门槛）----
+        if (cfg.isBroadcastBigWin(pool)) {
+            int below = cfg.getBroadcastBelowWeight(pool);
             if (below <= 0 || def.getWeight() <= below) {
                 broadcastBigWin(player, reward.getDisplay());
-                playBigWinEffects(player, reward.getDisplay());
+                playBigWinEffects(player, reward.getDisplay(), pool);
             }
         }
 
@@ -325,19 +351,19 @@ public class LotteryManager {
         return r;
     }
 
-    private void rolloverDaily(LotteryPlayer lp) {
+    private void rolloverDaily(LotteryPlayer.PoolState st) {
         String key = LotteryMath.dailyKey();
-        if (LotteryMath.isNewDailyCycle(lp.getDailyKey(), key)) {
-            lp.setDailyKey(key);
-            lp.setDailyCount(0);
+        if (LotteryMath.isNewDailyCycle(st.dailyKey, key)) {
+            st.dailyKey = key;
+            st.dailyCount = 0;
         }
     }
 
-    private void rolloverWeekly(LotteryPlayer lp) {
+    private void rolloverWeekly(LotteryPlayer.PoolState st) {
         String key = LotteryMath.weeklyKey();
-        if (LotteryMath.isNewWeeklyCycle(lp.getWeeklyKey(), key)) {
-            lp.setWeeklyKey(key);
-            lp.setWeeklyCount(0);
+        if (LotteryMath.isNewWeeklyCycle(st.weeklyKey, key)) {
+            st.weeklyKey = key;
+            st.weeklyCount = 0;
         }
     }
 
@@ -397,57 +423,161 @@ public class LotteryManager {
     // ================================================================
 
     /** 考虑跨日回滚后的当日已抽次数（跨日则视为 0）。 */
+    public int getDailyCountNow(LotteryPlayer lp, String pool) {
+        if (lp == null || pool == null) {
+            return 0;
+        }
+        LotteryPlayer.PoolState st = lp.state(pool);
+        return LotteryMath.dailyKey().equals(st.dailyKey) ? st.dailyCount : 0;
+    }
+
+    /** 考虑跨日回滚后的当日已抽次数（自动使用玩家当前生效池）。 */
     public int getDailyCountNow(LotteryPlayer lp) {
-        return LotteryMath.dailyKey().equals(lp.getDailyKey()) ? lp.getDailyCount() : 0;
+        return getDailyCountNow(lp, resolveEffectivePool(lp));
     }
 
     /** 考虑跨周回滚后的本周已抽次数（跨周则视为 0）。 */
+    public int getWeeklyCountNow(LotteryPlayer lp, String pool) {
+        if (lp == null || pool == null) {
+            return 0;
+        }
+        LotteryPlayer.PoolState st = lp.state(pool);
+        return LotteryMath.weeklyKey().equals(st.weeklyKey) ? st.weeklyCount : 0;
+    }
+
+    /** 考虑跨周回滚后的本周已抽次数（自动使用玩家当前生效池）。 */
     public int getWeeklyCountNow(LotteryPlayer lp) {
-        return LotteryMath.weeklyKey().equals(lp.getWeeklyKey()) ? lp.getWeeklyCount() : 0;
+        return getWeeklyCountNow(lp, resolveEffectivePool(lp));
     }
 
     /**
-     * 当日剩余可抽次数；未启用每日上限时返回 -1（表示无限）。
+     * 指定奖池的当日剩余可抽次数；该池未启用每日上限时返回 -1（表示无限）。
      */
+    public int getDailyRemaining(LotteryPlayer lp, String pool) {
+        LotteryConfig cfg = plugin.getLotteryConfig();
+        if (pool == null || !cfg.isDailyLimitEnabled(pool)) {
+            return -1;
+        }
+        return Math.max(0, cfg.getDailyLimit(pool) - getDailyCountNow(lp, pool));
+    }
+
+    /** 当日剩余可抽次数（自动使用玩家当前生效池）。 */
     public int getDailyRemaining(LotteryPlayer lp) {
-        LotteryConfig cfg = plugin.getLotteryConfig();
-        if (!cfg.isDailyLimitEnabled()) {
-            return -1;
-        }
-        return Math.max(0, cfg.getDailyLimit() - getDailyCountNow(lp));
+        return getDailyRemaining(lp, resolveEffectivePool(lp));
     }
 
     /**
-     * 本周剩余可抽次数；未启用每周上限时返回 -1（表示无限）。
+     * 指定奖池的本周剩余可抽次数；该池未启用每周上限时返回 -1（表示无限）。
      */
+    public int getWeeklyRemaining(LotteryPlayer lp, String pool) {
+        LotteryConfig cfg = plugin.getLotteryConfig();
+        if (pool == null || !cfg.isWeeklyLimitEnabled(pool)) {
+            return -1;
+        }
+        return Math.max(0, cfg.getWeeklyLimit(pool) - getWeeklyCountNow(lp, pool));
+    }
+
+    /** 本周剩余可抽次数（自动使用玩家当前生效池）。 */
     public int getWeeklyRemaining(LotteryPlayer lp) {
-        LotteryConfig cfg = plugin.getLotteryConfig();
-        if (!cfg.isWeeklyLimitEnabled()) {
-            return -1;
-        }
-        return Math.max(0, cfg.getWeeklyLimit() - getWeeklyCountNow(lp));
+        return getWeeklyRemaining(lp, resolveEffectivePool(lp));
     }
 
     /**
-     * 距触发保底还差多少次；未启用保底时返回 -1。
+     * 指定奖池距触发保底还差多少次；该池未启用保底时返回 -1。
      */
-    public int getPityRemaining(LotteryPlayer lp) {
+    public int getPityRemaining(LotteryPlayer lp, String pool) {
         LotteryConfig cfg = plugin.getLotteryConfig();
-        if (!cfg.isPityEnabled()) {
+        if (lp == null || pool == null || !cfg.isPityEnabled(pool)) {
             return -1;
         }
-        return Math.max(0, cfg.getPityAfter() - lp.getDrawsSinceBigWin());
+        return Math.max(0, cfg.getPityAfter(pool) - lp.state(pool).drawsSinceBigWin);
     }
 
-    /** 冷却剩余毫秒（无冷却或已过冷却则返回 0）。 */
-    public long getCooldownRemainingMillis(LotteryPlayer lp) {
-        int cooldown = plugin.getLotteryConfig().getCooldownSeconds();
+    /** 距触发保底还差多少次（自动使用玩家当前生效池）。 */
+    public int getPityRemaining(LotteryPlayer lp) {
+        return getPityRemaining(lp, resolveEffectivePool(lp));
+    }
+
+    /** 指定奖池的冷却剩余毫秒（无冷却或已过冷却则返回 0）。 */
+    public long getCooldownRemainingMillis(LotteryPlayer lp, String pool) {
+        if (lp == null || pool == null) {
+            return 0;
+        }
+        int cooldown = plugin.getLotteryConfig().getCooldownSeconds(pool);
         if (cooldown <= 0) {
             return 0;
         }
-        long elapsed = System.currentTimeMillis() - lp.getLastDrawTime();
+        long elapsed = System.currentTimeMillis() - lp.state(pool).lastDrawTime;
         long need = cooldown * 1000L;
         return Math.max(0, need - elapsed);
+    }
+
+    /** 冷却剩余毫秒（自动使用玩家当前生效池）。 */
+    public long getCooldownRemainingMillis(LotteryPlayer lp) {
+        return getCooldownRemainingMillis(lp, resolveEffectivePool(lp));
+    }
+
+    /** 玩家当前生效池的上次抽奖时间戳（毫秒），无可用池时为 0。 */
+    public long getLastDrawTimeNow(LotteryPlayer lp) {
+        String pool = lp == null ? null : resolveEffectivePool(lp);
+        return pool == null ? 0L : lp.state(pool).lastDrawTime;
+    }
+
+    /**
+     * 玩家今日在所有奖池的合计抽奖次数（跨日则视为 0）。
+     * <p>用于全服日榜这类「不分池」的统计口径。</p>
+     */
+    public int getDailyCountTotal(LotteryPlayer lp) {
+        if (lp == null) {
+            return 0;
+        }
+        String key = LotteryMath.dailyKey();
+        int sum = 0;
+        if (lp.getPoolStates().isEmpty() && key.equals(lp.getDailyKey())) {
+            sum += lp.getDailyCount();
+        }
+        for (LotteryPlayer.PoolState s : lp.getPoolStates().values()) {
+            if (key.equals(s.dailyKey)) {
+                sum += s.dailyCount;
+            }
+        }
+        return sum;
+    }
+
+    /** 玩家本周在所有奖池的合计抽奖次数（跨周则视为 0）。 */
+    public int getWeeklyCountTotal(LotteryPlayer lp) {
+        if (lp == null) {
+            return 0;
+        }
+        String key = LotteryMath.weeklyKey();
+        int sum = 0;
+        if (lp.getPoolStates().isEmpty() && key.equals(lp.getWeeklyKey())) {
+            sum += lp.getWeeklyCount();
+        }
+        for (LotteryPlayer.PoolState s : lp.getPoolStates().values()) {
+            if (key.equals(s.weeklyKey)) {
+                sum += s.weeklyCount;
+            }
+        }
+        return sum;
+    }
+
+    /**
+     * 清零该玩家所有奖池的冷却、日周计数与保底进度（保留待领取与中奖记录）。
+     * 供后台「reset」使用。
+     */
+    public void resetCounters(LotteryPlayer lp) {
+        if (lp == null) {
+            return;
+        }
+        for (LotteryPlayer.PoolState s : lp.getPoolStates().values()) {
+            s.lastDrawTime = 0L;
+            s.dailyCount = 0;
+            s.weeklyCount = 0;
+            s.drawsSinceBigWin = 0;
+        }
+        lp.clearLegacyState();
+        lp.setTotalDraws(0);
     }
 
     private void broadcastBigWin(Player player, String display) {
@@ -466,47 +596,75 @@ public class LotteryManager {
     // ================================================================
 
     /**
-     * 播放抽奖成功的音效与粒子效果。
+     * 播放抽奖成功的特效（该池的 draw 场景）。
      */
-    private void playDrawEffects(Player player) {
-        LotteryConfig.EffectConfig cfg = plugin.getLotteryConfig().getEffects();
-        // 音效
-        playSoundSafe(player, cfg.drawSound, cfg.drawSoundVolume, cfg.drawSoundPitch);
-        // 粒子
-        if (cfg.drawParticlesEnabled) {
-            spawnParticlesSafe(player, cfg.drawParticleType, cfg.drawParticleCount,
-                    cfg.drawParticleOffsetX, cfg.drawParticleOffsetY, cfg.drawParticleOffsetZ,
-                    cfg.drawParticleExtra);
-        }
+    private void playDrawEffects(Player player, String pool) {
+        playSceneEffects(player, pool, "draw", null);
     }
 
     /**
-     * 播放领取成功的音效。
+     * 播放领取成功的特效（按产出该奖励的池；无池信息时回落默认池）。
      */
-    private void playClaimEffects(Player player) {
-        LotteryConfig.EffectConfig cfg = plugin.getLotteryConfig().getEffects();
-        playSoundSafe(player, cfg.claimSound, cfg.claimSoundVolume, cfg.claimSoundPitch);
+    private void playClaimEffects(Player player, String pool) {
+        playSceneEffects(player, pool, "claim", null);
     }
 
     /**
-     * 播放大额中奖的标题消息与专属音效（触发广播时调用）。
+     * 播放大额中奖的标题与专属音效（该池的 big-win 场景）。
      */
-    private void playBigWinEffects(Player player, String rewardDisplay) {
-        LotteryConfig.EffectConfig cfg = plugin.getLotteryConfig().getEffects();
-        // 标题消息
-        if (cfg.bigWinTitleEnabled) {
-            String title = Text.color(cfg.bigWinTitle);
-            String subtitle = Text.color(cfg.bigWinSubtitle.replace("{reward}", rewardDisplay));
-            try {
-                player.sendTitle(title, subtitle, cfg.bigWinFadeIn, cfg.bigWinStay, cfg.bigWinFadeOut);
-            } catch (Throwable ignored) {
-                // 低版本服务端不支持 sendTitle 时忽略
+    private void playBigWinEffects(Player player, String rewardDisplay, String pool) {
+        playSceneEffects(player, pool, "big-win", rewardDisplay);
+    }
+
+    /**
+     * 执行某个场景的全部原子特效（v8：支持引用与叠加）。
+     *
+     * <p>音效与粒子按列表顺序全部生效；标题因 {@code sendTitle} 会互相覆盖，
+     * 只取列表中最靠后的一条（配置层已对「同场景多标题」告警）。</p>
+     *
+     * @param pool         奖池名；领取场景传入产出池，空则回落默认池
+     * @param scene        draw / claim / big-win
+     * @param rewardDisplay 大奖标题里 {reward} 的替换值；其他场景传 null
+     */
+    private void playSceneEffects(Player player, String pool, String scene, String rewardDisplay) {
+        try {
+            List<EffectSpec> specs = plugin.getLotteryConfig().getSceneEffects(pool, scene);
+            if (specs.isEmpty()) {
+                return;
             }
+            EffectSpec title = null;
+            for (EffectSpec spec : specs) {
+                switch (spec.kind) {
+                    case SOUND:
+                        playSoundSafe(player, spec.sound, spec.volume, spec.pitch);
+                        break;
+                    case PARTICLE:
+                        spawnParticlesSafe(player, spec.particle, spec.count,
+                                spec.offsetX, spec.offsetY, spec.offsetZ, spec.extra);
+                        break;
+                    case TITLE:
+                        title = spec;
+                        break;
+                    default:
+                        break;
+                }
+            }
+            if (title != null) {
+                String subtitle = title.subtitle == null ? "" : title.subtitle;
+                if (rewardDisplay != null) {
+                    subtitle = subtitle.replace("{reward}", rewardDisplay);
+                }
+                try {
+                    player.sendTitle(Text.color(title.title), Text.color(subtitle),
+                            title.fadeIn, title.stay, title.fadeOut);
+                } catch (Throwable ignored) {
+                    // 低版本服务端不支持 sendTitle 时忽略
+                }
+            }
+        } catch (Throwable t) {
+            // 特效只是附加反馈：配置写错绝不允许影响抽奖/领取主流程
+            plugin.getLogger().warning("[特效] 播放 " + scene + " 场景失败（已忽略）: " + t);
         }
-        // 专属音效（配置了则使用，否则回退到抽奖音效）
-        String sound = (cfg.bigWinSound != null && !cfg.bigWinSound.isEmpty())
-                ? cfg.bigWinSound : cfg.drawSound;
-        playSoundSafe(player, sound, cfg.bigWinSoundVolume, cfg.bigWinSoundPitch);
     }
 
     /**
@@ -652,9 +810,17 @@ public class LotteryManager {
         if (result.claimed > 0 || result.partial > 0) {
             save(lp);
         }
-        // 领取成功音效
+        // 领取成功音效（按产出该奖励的池；一次领取多池奖励时取首个非空池）
         if (result.claimed > 0) {
-            playClaimEffects(player);
+            String claimPool = null;
+            for (PendingReward reward : toClaim) {
+                String p = reward.getPool();
+                if (p != null && !p.isEmpty()) {
+                    claimPool = p;
+                    break;
+                }
+            }
+            playClaimEffects(player, claimPool);
         }
         return result;
     }
@@ -798,6 +964,8 @@ public class LotteryManager {
 
     /**
      * 重置目标玩家的指定数据（后台「重置领取」）。
+     * <p>v7 起冷却 / 日周计数 / 保底都按奖池分账，因此 pity / limits / cooldown
+     * 三项会作用于该玩家名下全部奖池的状态。</p>
      *
      * @param scopes 待重置项：pending / pity / limits / pool / cooldown / all
      * @return 实际被重置的项中文描述（用于回执）
@@ -811,12 +979,14 @@ public class LotteryManager {
             done.add("待领取奖励");
         }
         if (all || scopes.contains("pity")) {
-            lp.setDrawsSinceBigWin(0);
+            forEachPoolState(lp, s -> s.drawsSinceBigWin = 0);
             done.add("保底计数");
         }
         if (all || scopes.contains("limits")) {
-            lp.setDailyCount(0);
-            lp.setWeeklyCount(0);
+            forEachPoolState(lp, s -> {
+                s.dailyCount = 0;
+                s.weeklyCount = 0;
+            });
             done.add("每日/每周计数");
         }
         if (all || scopes.contains("pool")) {
@@ -824,11 +994,26 @@ public class LotteryManager {
             done.add("当前奖池");
         }
         if (all || scopes.contains("cooldown")) {
-            lp.setLastDrawTime(0L);
+            forEachPoolState(lp, s -> s.lastDrawTime = 0L);
             done.add("抽奖冷却");
         }
         save(lp);
         return done;
+    }
+
+    /**
+     * 对玩家的全部奖池状态执行同一操作。
+     * <p>若玩家还没有任何池状态、但持有旧档全局计数，则先按当前生效池
+     * 落一份状态，保证重置不会漏掉旧数据。</p>
+     */
+    private void forEachPoolState(LotteryPlayer lp, java.util.function.Consumer<LotteryPlayer.PoolState> action) {
+        if (lp.getPoolStates().isEmpty() && lp.hasLegacyState()) {
+            String pool = resolveEffectivePool(lp);
+            lp.state(pool == null ? "default" : pool);
+        }
+        for (LotteryPlayer.PoolState s : lp.getPoolStates().values()) {
+            action.accept(s);
+        }
     }
 
     /**
