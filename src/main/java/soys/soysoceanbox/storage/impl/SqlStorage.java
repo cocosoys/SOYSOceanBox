@@ -36,7 +36,8 @@ public abstract class SqlStorage implements DataStorage {
     protected final SOYSOceanBox plugin;
     protected final Object lock = new Object();
 
-    protected String tablePrefix = "sob_";
+    /** 表前缀默认值，必须与 MysqlStorage / SqliteStorage 从配置读取时的默认值保持一致。 */
+    protected String tablePrefix = "mc_sob_";
     protected volatile boolean available = false;
 
     private Connection connection;

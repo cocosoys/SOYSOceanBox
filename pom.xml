@@ -16,7 +16,15 @@
         <java.version>1.8</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <skipUnitTests>false</skipUnitTests>
-        <soys.version>1.4.1</soys.version>
+        <!-- SOYS 系框架版本：core(SOYSHTTPOverMC) 与 MCERP 统一 1.5.0（2026-11 身份模型升级） -->
+        <soys.version>1.5.0</soys.version>
+        <mcerp.version>1.5.0</mcerp.version>
+        <!--
+          上游工程根目录：SOYSHTTPOverMC 与 MCERP 与本工程同级。
+          system 依赖的磁盘路径只在这里出现一次，换目录结构时只改这一行。
+          注意：上游升版本 = 同时改上面的 soys.version / mcerp.version 并重新构建上游。
+        -->
+        <soys.root>${project.basedir}/..</soys.root>
     </properties>
 
     <build>
@@ -155,7 +163,7 @@
             <artifactId>soyshttpovermc</artifactId>
             <version>${soys.version}</version>
             <scope>system</scope>
-            <systemPath>${project.basedir}/../SOYSHTTPOverMC/core/target/SOYSHTTPOverMC-1_12-${soys.version}.jar</systemPath>
+            <systemPath>${soys.root}/SOYSHTTPOverMC/core/target/SOYSHTTPOverMC-1_12-${soys.version}.jar</systemPath>
         </dependency>
 
         <!--
@@ -166,9 +174,9 @@
         <dependency>
             <groupId>com.github.cocosoys.mc</groupId>
             <artifactId>MCERP</artifactId>
-            <version>1.4.1</version>
+            <version>${mcerp.version}</version>
             <scope>system</scope>
-            <systemPath>${project.basedir}/../MCERP/target/MCERP-1.4.1.jar</systemPath>
+            <systemPath>${soys.root}/MCERP/target/MCERP-${mcerp.version}.jar</systemPath>
         </dependency>
 
         <!--

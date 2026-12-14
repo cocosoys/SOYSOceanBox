@@ -4,12 +4,14 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import soys.soysoceanbox.SOYSOceanBox;
+import soys.soysoceanbox.lottery.LotteryMath;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 
 /**
  * 主配置文件（config.yml）访问器。
@@ -21,7 +23,7 @@ public class ConfigManager {
     private FileConfiguration config;
 
     /** config.yml 当前期望的 config-version，升级时合并到此版本。 */
-    private static final int EXPECTED_VERSION = 2;
+    private static final int EXPECTED_VERSION = 3;
 
     public ConfigManager(SOYSOceanBox plugin) {
         this.plugin = plugin;
@@ -33,6 +35,7 @@ public class ConfigManager {
         plugin.reloadConfig();
         this.config = plugin.getConfig();
         upgradeConfig();
+        applyTimezone();
     }
 
     /**
@@ -78,6 +81,42 @@ public class ConfigManager {
 
     public boolean isDebug() {
         return config.getBoolean("general.debug", false);
+    }
+
+    /**
+     * 周期计算时区（IANA，如 {@code Asia/Shanghai}）。
+     * 留空表示沿用服务端 JVM 默认时区。
+     */
+    public String getTimezone() {
+        String tz = config.getString("general.timezone", "");
+        return tz == null ? "" : tz.trim();
+    }
+
+    /**
+     * 把 {@code general.timezone} 注入抽奖周期计算，影响每日 / 每周重置边界。
+     * 配置为空或非法时回退 JVM 默认时区，并在控制台给出提示。
+     */
+    private void applyTimezone() {
+        String tz = getTimezone();
+        if (tz.isEmpty()) {
+            LotteryMath.setZone(null);
+            return;
+        }
+        try {
+            LotteryMath.setZone(ZoneId.of(tz));
+            plugin.getLogger().info("[时区] 每日/每周重置边界按 " + tz + " 计算");
+        } catch (Exception e) {
+            LotteryMath.setZone(null);
+            plugin.getLogger().warning("[时区] general.timezone 非法: " + tz + "，已回退 JVM 默认时区 "
+                    + ZoneId.systemDefault());
+        }
+    }
+
+    /**
+     * 关闭时等待存储写入队列排空的超时（秒）。超时后强制关闭并告警，可能丢失未落盘数据。
+     */
+    public int getShutdownFlushSeconds() {
+        return Math.max(1, config.getInt("storage.shutdown-flush-seconds", 15));
     }
 
     // ================================================================

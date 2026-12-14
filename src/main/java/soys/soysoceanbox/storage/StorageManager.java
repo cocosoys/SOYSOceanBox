@@ -139,9 +139,11 @@ public class StorageManager {
         if (writeExecutor != null) {
             writeExecutor.shutdown();
             if (awaitWrites) {
+                int timeout = plugin.getConfigManager().getShutdownFlushSeconds();
                 try {
-                    if (!writeExecutor.awaitTermination(15, TimeUnit.SECONDS)) {
-                        plugin.getLogger().warning("存储写入队列未能在 15 秒内排空，部分数据可能丢失");
+                    if (!writeExecutor.awaitTermination(timeout, TimeUnit.SECONDS)) {
+                        plugin.getLogger().warning("存储写入队列未能在 " + timeout
+                                + " 秒内排空，部分数据可能丢失（可调大 config.yml 的 storage.shutdown-flush-seconds）");
                         writeExecutor.shutdownNow();
                     }
                 } catch (InterruptedException e) {

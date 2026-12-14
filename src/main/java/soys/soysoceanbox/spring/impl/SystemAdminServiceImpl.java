@@ -24,6 +24,7 @@ import soys.soysoceanbox.spring.service.ISystemAdminService;
 import soys.soysoceanbox.spring.util.ItemSerializer;
 import soys.soysoceanbox.spring.util.Sync;
 import soys.soysoceanbox.spring.util.WebTypeUtils;
+import soys.soysoceanbox.util.Messages;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -121,7 +122,7 @@ public class SystemAdminServiceImpl implements ISystemAdminService {
 
         Player operator = ctx.getSyncPlayer();
         if (operator == null) {
-            return AjaxResult.error("管理员不在线，无法读取背包");
+            return AjaxResult.error(Messages.t("web.admin.operator-offline", "管理员不在线，无法读取背包"));
         }
         List<InventoryItemVO> items = Sync.run(plugin,
                 () -> ItemSerializer.serializeInventory(

@@ -54,7 +54,7 @@ public class LotteryConfig {
     private final Map<String, List<EffectSpec>> effectCache = new LinkedHashMap<>();
 
     /** 各文件当前期望的 config-version，升级时合并到此版本。 */
-    private static final int EXPECTED_VERSION = 8;
+    private static final int EXPECTED_VERSION = 9;
 
     public LotteryConfig(SOYSOceanBox plugin) {
         this.plugin = plugin;
@@ -331,6 +331,20 @@ public class LotteryConfig {
      */
     public int getHistoryKeep() {
         return Math.max(0, rules.getInt("history.keep", 50));
+    }
+
+    // ================================================================
+    //  单次抽奖上限
+    // ================================================================
+
+    /**
+     * 一次请求最多允许连抽的次数（指令 / 网页 / 后台代抽共用）。
+     *
+     * <p>配置键 {@code draw.max-times}，默认 10；配置非法（&lt; 1）时按 1 处理，
+     * 避免出现「上限为 0 导致完全抽不了」的死配置。</p>
+     */
+    public int getMaxDrawTimes() {
+        return Math.max(1, rules.getInt("draw.max-times", 10));
     }
 
     // ================================================================

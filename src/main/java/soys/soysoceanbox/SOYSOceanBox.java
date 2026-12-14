@@ -15,6 +15,7 @@ import soys.soysoceanbox.config.LotteryConfig;
 import soys.soysoceanbox.config.MessageManager;
 import soys.soysoceanbox.lottery.LotteryManager;
 import soys.soysoceanbox.storage.StorageManager;
+import soys.soysoceanbox.util.Messages;
 import soys.soysoceanbox.spring.OceanBoxExpansion;
 import soys.soysoceanbox.spring.erp.OceanBoxErpExpansion;
 
@@ -48,6 +49,7 @@ public final class SOYSOceanBox extends JavaPlugin {
             configManager = new ConfigManager(this);
             lotteryConfig = new LotteryConfig(this);
             messageManager = new MessageManager(this);
+            Messages.bind(messageManager);
 
             storageManager = new StorageManager(this);
             storageManager.initialize();
@@ -217,6 +219,7 @@ public final class SOYSOceanBox extends JavaPlugin {
         configManager.reload();
         lotteryConfig.reload();
         messageManager.reload();
+        Messages.bind(messageManager);
         storageManager.initialize();
         lotteryManager.clearCache();
     }

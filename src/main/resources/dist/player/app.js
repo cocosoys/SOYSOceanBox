@@ -4,12 +4,27 @@
  *  - MC 背包槽位渲染（含稀有度描边）+ tooltip
  *  - fetch 封装 / 颜色码转换
  *  由 index.html（用户侧 Hypixel 页）引用；ERP 后台为独立 Vue 构建，不依赖本文件。
- *  API 同源挂在 /api/plugins/SOYSOceanBox
+ *  API 前缀优先取框架注入的 __SOYS_CONTEXT__.apiFullPrefix，其次按当前页面路径
+ *  /web/plugins/<插件名> 推导，最后才回退同名默认值（改 api-prefix / 换网关时无需改代码）。
  * ===================================================================== */
 (function () {
   'use strict';
 
-  var API_BASE = '/api/plugins/SOYSOceanBox';
+  var PLUGIN_NAME = 'SOYSOceanBox';
+
+  var API_BASE = (function () {
+    try {
+      var ctx = window.SOYS_CONTEXT;
+      if (ctx && ctx.apiFullPrefix) {
+        return String(ctx.apiFullPrefix).replace(/\/+$/, '');
+      }
+    } catch (e) { /* 上下文未注入时忽略 */ }
+    var m = /\/web\/plugins\/([^\/]+)/i.exec(location.pathname || '');
+    if (m && m[1]) {
+      return '/api/plugins/' + m[1];
+    }
+    return '/api/plugins/' + PLUGIN_NAME;
+  })();
 
   /* ---------------- 像素图标 ---------------- */
 

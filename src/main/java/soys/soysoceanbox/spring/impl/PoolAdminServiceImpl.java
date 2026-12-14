@@ -25,6 +25,8 @@ import soys.soysoceanbox.spring.service.IPoolAdminService;
 import soys.soysoceanbox.spring.util.DrawResultMapper;
 import soys.soysoceanbox.spring.util.Sync;
 import soys.soysoceanbox.spring.util.WebTypeUtils;
+import soys.soysoceanbox.util.Messages;
+import soys.soysoceanbox.util.Placeholders;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -49,6 +51,17 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
         this.plugin = plugin;
     }
 
+    /** 统一的「奖池不存在」返回，避免同一文案散落多处。 */
+    private static String poolNotFound(String pool) {
+        return Messages.t("web.pool.not-found", "奖池不存在: {pool}",
+                Placeholders.of("pool", pool).build());
+    }
+
+    /** 统一的「缺少玩家名」返回。 */
+    private static String playerRequired() {
+        return Messages.t("web.admin.player-required", "请指定玩家名");
+    }
+
     @Override
     public AjaxResult listPools(ApiRequestContext ctx) {
         List<PoolRowVO> out = new ArrayList<>();
@@ -71,7 +84,7 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
     public AjaxResult getPool(ApiRequestContext ctx, String pool) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         return AjaxResult.success(poolDetail(pool));
     }
@@ -80,7 +93,7 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
     public AjaxResult savePool(ApiRequestContext ctx, String pool, String body) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         Map<String, Object> payload = WebTypeUtils.parse(body);
         try {
@@ -104,9 +117,11 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
                 writeRules(y, base, (Map<?, ?>) payload.get("rules"));
             }
             savePools(y);
-            return AjaxResult.success("已保存奖池 " + pool);
+            return AjaxResult.success(Messages.t("web.pool.saved", "已保存奖池 {pool}",
+                    Placeholders.of("pool", pool).build()));
         } catch (Exception e) {
-            return AjaxResult.error("保存失败: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.pool.save-error", "保存失败: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
     }
 
@@ -114,7 +129,7 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
     public AjaxResult getPoolConfig(ApiRequestContext ctx, String pool) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         ConfigurationSection block = plugin.getLotteryConfig().rawPools()
                 .getConfigurationSection("pools." + pool);
@@ -132,7 +147,7 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
     public AjaxResult savePoolConfig(ApiRequestContext ctx, String pool, String body) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         Map<String, Object> payload = WebTypeUtils.parse(body);
         try {
@@ -152,9 +167,11 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
                 writeRules(y, base, (Map<?, ?>) payload.get("rules"));
             }
             savePools(y);
-            return AjaxResult.success("已保存奖池 " + pool + " 规则");
+            return AjaxResult.success(Messages.t("web.pool.rules-saved", "已保存奖池 {pool} 规则",
+                    Placeholders.of("pool", pool).build()));
         } catch (Exception e) {
-            return AjaxResult.error("保存规则失败: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.pool.rules-save-error", "保存规则失败: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
     }
 
@@ -162,7 +179,7 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
     public AjaxResult togglePool(ApiRequestContext ctx, String pool) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         boolean now = !plugin.getLotteryConfig().isPoolEnabled(pool);
         try {
@@ -172,9 +189,15 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
             PoolToggleVO data = new PoolToggleVO();
             data.setEnabled(now);
             return AjaxResult.success(
-                    now ? "已启用奖池 " + pool : "已禁用奖池 " + pool, data);
+                    now
+                            ? Messages.t("web.pool.enabled", "已启用奖池 {pool}",
+                                    Placeholders.of("pool", pool).build())
+                            : Messages.t("web.pool.disabled", "已禁用奖池 {pool}",
+                                    Placeholders.of("pool", pool).build()),
+                    data);
         } catch (Exception e) {
-            return AjaxResult.error("切换失败: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.pool.toggle-error", "切换失败: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
     }
 
@@ -182,21 +205,24 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
     public AjaxResult drawFor(ApiRequestContext ctx, String pool, String body) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         Map<String, Object> payload = WebTypeUtils.parse(body);
         String target = WebTypeUtils.str(payload.get("player"));
         if (target == null || target.isEmpty()) {
-            return AjaxResult.error("请指定玩家名");
+            return AjaxResult.error(playerRequired());
         }
-        int times = Math.max(1, Math.min(10, WebTypeUtils.toInt(payload.get("times"), 1)));
+        int maxTimes = plugin.getLotteryConfig().getMaxDrawTimes();
+        int times = Math.max(1, Math.min(maxTimes, WebTypeUtils.toInt(payload.get("times"), 1)));
         final int fTimes = times;
         List<DrawResultVO> results = new ArrayList<>();
         try {
             Sync.run(plugin, () -> {
                 Player t = Bukkit.getPlayerExact(target);
                 if (t == null) {
-                    results.add(DrawResultMapper.fail("玩家不在线，无法代抽: " + target));
+                    results.add(DrawResultMapper.fail(Messages.t("web.admin.player-offline-draw",
+                            "玩家不在线，无法代抽: {player}",
+                            Placeholders.of("player", target).build())));
                     return null;
                 }
                 plugin.getLotteryManager().switchPool(t, pool, true);
@@ -210,24 +236,26 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
                 return null;
             });
         } catch (Exception e) {
-            return AjaxResult.error("代抽异常: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.admin.draw-error", "代抽异常: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
         AdminDrawVO data = new AdminDrawVO();
         data.setPlayer(target);
         data.setResults(results);
-        return AjaxResult.success("已为 " + target + " 抽奖", data);
+        return AjaxResult.success(Messages.t("web.admin.draw-done", "已为 {player} 抽奖",
+                Placeholders.of("player", target).build()), data);
     }
 
     @Override
     public AjaxResult giveFor(ApiRequestContext ctx, String pool, String body) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         Map<String, Object> payload = WebTypeUtils.parse(body);
         String target = WebTypeUtils.str(payload.get("player"));
         if (target == null || target.isEmpty()) {
-            return AjaxResult.error("请指定玩家名");
+            return AjaxResult.error(playerRequired());
         }
         String rewardId = WebTypeUtils.str(payload.get("rewardId"));
         Object rewardRaw = payload.get("reward");
@@ -236,15 +264,18 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
         if (rewardId != null && !rewardId.isEmpty()) {
             defHolder[0] = findReward(pool, rewardId);
             if (defHolder[0] == null) {
-                return AjaxResult.error("奖池 " + pool + " 中不存在奖项: " + rewardId);
+                return AjaxResult.error(Messages.t("web.pool.reward-not-found",
+                        "奖池 {pool} 中不存在奖项: {reward}",
+                        Placeholders.of("pool", pool).and("reward", rewardId).build()));
             }
         } else if (rewardRaw instanceof Map) {
             defHolder[0] = buildRewardFromMap((Map<?, ?>) rewardRaw);
             if (defHolder[0] == null) {
-                return AjaxResult.error("物品信息无效，无法发放");
+                return AjaxResult.error(Messages.t("web.admin.reward-invalid", "物品信息无效，无法发放"));
             }
         } else {
-            return AjaxResult.error("请指定 rewardId 或 reward 物品信息");
+            return AjaxResult.error(Messages.t("web.admin.reward-required",
+                    "请指定 rewardId 或 reward 物品信息"));
         }
 
         final String fTarget = target;
@@ -253,29 +284,33 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
             error = Sync.run(plugin, () -> {
                 Player t = Bukkit.getPlayerExact(fTarget);
                 if (t == null) {
-                    return "玩家不在线，无法发放: " + fTarget;
+                    return Messages.t("web.admin.player-offline-give", "玩家不在线，无法发放: {player}",
+                            Placeholders.of("player", fTarget).build());
                 }
                 return plugin.getLotteryManager().giveDirect(t, defHolder[0]);
             });
         } catch (Exception e) {
-            return AjaxResult.error("发放异常: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.admin.give-error", "发放异常: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
         if (error != null) {
             return AjaxResult.error(error);
         }
-        return AjaxResult.success("已向 " + target + " 直接发放: " + defHolder[0].getDisplay());
+        return AjaxResult.success(Messages.t("web.admin.give-done", "已向 {player} 直接发放: {reward}",
+                Placeholders.of("player", target)
+                        .and("reward", String.valueOf(defHolder[0].getDisplay())).build()));
     }
 
     @Override
     public AjaxResult resetFor(ApiRequestContext ctx, String pool, String body) {
 
         if (!poolExists(pool)) {
-            return AjaxResult.notFound("奖池不存在: " + pool);
+            return AjaxResult.notFound(poolNotFound(pool));
         }
         Map<String, Object> payload = WebTypeUtils.parse(body);
         String target = WebTypeUtils.str(payload.get("player"));
         if (target == null || target.isEmpty()) {
-            return AjaxResult.error("请指定玩家名");
+            return AjaxResult.error(playerRequired());
         }
         List<String> scopes = WebTypeUtils.toStringList(payload.get("scopes"));
         if (scopes.isEmpty()) {
@@ -293,12 +328,17 @@ public class PoolAdminServiceImpl implements IPoolAdminService {
                 return plugin.getLotteryManager().resetPlayer(t, fScopes);
             });
         } catch (Exception e) {
-            return AjaxResult.error("重置异常: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.admin.reset-error", "重置异常: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
         if (done == null) {
-            return AjaxResult.error("玩家不在线，无法重置: " + target);
+            return AjaxResult.error(Messages.t("web.admin.player-offline-reset",
+                    "玩家不在线，无法重置: {player}",
+                    Placeholders.of("player", target).build()));
         }
-        return AjaxResult.success("已重置 " + target + " 的：" + String.join("、", done));
+        return AjaxResult.success(Messages.t("web.admin.reset-done", "已重置 {player} 的：{scopes}",
+                Placeholders.of("player", target)
+                        .and("scopes", String.join("、", done)).build()));
     }
 
     @Override

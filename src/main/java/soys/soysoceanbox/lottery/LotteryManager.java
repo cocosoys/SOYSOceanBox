@@ -9,7 +9,9 @@ import org.bukkit.inventory.ItemStack;
 import soys.soysoceanbox.SOYSOceanBox;
 import soys.soysoceanbox.config.EffectSpec;
 import soys.soysoceanbox.config.LotteryConfig;
+import soys.soysoceanbox.util.Messages;
 import soys.soysoceanbox.util.NbtHelper;
+import soys.soysoceanbox.util.Placeholders;
 import soys.soysoceanbox.util.Text;
 
 import java.util.ArrayList;
@@ -733,10 +735,11 @@ public class LotteryManager {
 
     /**
      * 将毫秒时长格式化为中文短描述，用于展示奖励剩余有效时间。
+     * 时间单位词由语言文件 {@code web.time.*} 提供，缺失时回退内置中文。
      */
     public static String formatRemaining(long ms) {
         if (ms <= 0) {
-            return "0秒";
+            return Messages.t("web.time.zero", "0秒");
         }
         long s = ms / 1000;
         long d = s / 86400;
@@ -747,16 +750,16 @@ public class LotteryManager {
         s %= 60;
         StringBuilder sb = new StringBuilder();
         if (d > 0) {
-            sb.append(d).append("天");
+            sb.append(d).append(Messages.t("web.time.day", "天"));
         }
         if (h > 0) {
-            sb.append(h).append("时");
+            sb.append(h).append(Messages.t("web.time.hour", "时"));
         }
         if (m > 0) {
-            sb.append(m).append("分");
+            sb.append(m).append(Messages.t("web.time.minute", "分"));
         }
         if (s > 0 || sb.length() == 0) {
-            sb.append(s).append("秒");
+            sb.append(s).append(Messages.t("web.time.second", "秒"));
         }
         return sb.toString();
     }
@@ -947,7 +950,7 @@ public class LotteryManager {
      */
     public String giveDirect(Player player, RewardDef def) {
         if (def == null) {
-            return "奖项不存在或配置无效";
+            return Messages.t("web.give.reward-invalid", "奖项不存在或配置无效");
         }
         PendingReward reward = def.createPending();
         int original = reward.getItemAmount();
@@ -957,9 +960,12 @@ public class LotteryManager {
         // 物品部分放入：grant 已把剩余数量写回 reward，明确提示剩余数量
         if (reward.getType() == PendingReward.Type.ITEM && reward.getItemAmount() > 0
                 && reward.getItemAmount() < original) {
-            return "背包空间不足，尚有 " + reward.getItemAmount() + " 个未发放: " + def.getDisplay();
+            return Messages.t("web.give.bag-full", "背包空间不足，尚有 {amount} 个未发放: {reward}",
+                    Placeholders.of("amount", String.valueOf(reward.getItemAmount()))
+                            .and("reward", String.valueOf(def.getDisplay())).build());
         }
-        return "发放失败: " + def.getDisplay();
+        return Messages.t("web.give.failed", "发放失败: {reward}",
+                Placeholders.of("reward", String.valueOf(def.getDisplay())).build());
     }
 
     /**
@@ -976,26 +982,26 @@ public class LotteryManager {
         List<String> done = new ArrayList<>();
         if (all || scopes.contains("pending")) {
             lp.getPending().clear();
-            done.add("待领取奖励");
+            done.add(Messages.t("web.reset.pending", "待领取奖励"));
         }
         if (all || scopes.contains("pity")) {
             forEachPoolState(lp, s -> s.drawsSinceBigWin = 0);
-            done.add("保底计数");
+            done.add(Messages.t("web.reset.pity", "保底计数"));
         }
         if (all || scopes.contains("limits")) {
             forEachPoolState(lp, s -> {
                 s.dailyCount = 0;
                 s.weeklyCount = 0;
             });
-            done.add("每日/每周计数");
+            done.add(Messages.t("web.reset.limits", "每日/每周计数"));
         }
         if (all || scopes.contains("pool")) {
             lp.setActivePool("");
-            done.add("当前奖池");
+            done.add(Messages.t("web.reset.pool", "当前奖池"));
         }
         if (all || scopes.contains("cooldown")) {
             forEachPoolState(lp, s -> s.lastDrawTime = 0L);
-            done.add("抽奖冷却");
+            done.add(Messages.t("web.reset.cooldown", "抽奖冷却"));
         }
         save(lp);
         return done;
@@ -1032,14 +1038,17 @@ public class LotteryManager {
             return null;
         }
         if (!cfg.getPoolNames().contains(poolName)) {
-            return "奖池不存在: " + poolName;
+            return Messages.t("web.pool.not-found", "奖池不存在: {pool}",
+                    Placeholders.of("pool", poolName).build());
         }
         if (!force) {
             if (!cfg.isPoolEnabled(poolName)) {
-                return "奖池已被禁用: " + poolName;
+                return Messages.t("web.pool.disabled-switch", "奖池已被禁用: {pool}",
+                        Placeholders.of("pool", poolName).build());
             }
             if (!cfg.isPoolActive(poolName, System.currentTimeMillis())) {
-                return "奖池当前不在生效窗口内: " + poolName;
+                return Messages.t("web.pool.out-of-window", "奖池当前不在生效窗口内: {pool}",
+                        Placeholders.of("pool", poolName).build());
             }
         }
         lp.setActivePool(poolName);

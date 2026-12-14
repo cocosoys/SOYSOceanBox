@@ -31,6 +31,12 @@ lottery:
     no-points: '{prefix}&c你的点券不足，需要 &f{amount} &c点券才能进行抽奖。'
     no-pool: '{prefix}&c当前没有任何可用的奖项，请联系管理员配置抽奖池。'
     error: '{prefix}&c抽奖系统异常（可能缺少 Vault/PlayerPoints），请联系管理员。'
+    # 依赖缺失友好提示（原为重复的 draw 段，合并至此避免后者覆盖前者）
+    no-vault: '{prefix}&c抽奖系统未加载 Vault 经济，无法使用金币抽奖，请联系管理员。'
+    no-playerpoints: '{prefix}&c抽奖系统未加载 PlayerPoints，无法使用点券抽奖，请联系管理员。'
+    daily-limit: '{prefix}&c你今日抽奖次数已达上限（&f{limit}&c 次），请于约 &f{seconds} &c秒后重试。'
+    weekly-limit: '{prefix}&c你本周抽奖次数已达上限（&f{limit}&c 次）。'
+    prerequisite: '{prefix}&c不满足抽奖条件，需满足: &f{require}'
 
   # ---------- 领取 ----------
   claim:
@@ -39,6 +45,7 @@ lottery:
     partial-failed: '{prefix}&c有 &f{count} &c个奖励发放失败: &f{items}'
     partial-success: '{prefix}&e有 &f{count} &e个奖励因背包空间不足部分发放，剩余已保留在待领取列表，请清理背包后继续领取。'
     expired: '{prefix}&7有 &f{count} &7个奖励已过期失效，已自动清理。'
+    given: '{prefix}&a管理员向你发放了奖励: &f{reward}&a，使用 &f/soceanbox claim &a领取。'
 
   # ---------- 待领取列表 ----------
   list:
@@ -51,14 +58,6 @@ lottery:
   broadcast:
     big-win: '&6[大奖] &f{player} &e抽中了 &f{reward} &e！'
 
-  # ---------- 依赖缺失友好提示 ----------
-  draw:
-    no-vault: '{prefix}&c抽奖系统未加载 Vault 经济，无法使用金币抽奖，请联系管理员。'
-    no-playerpoints: '{prefix}&c抽奖系统未加载 PlayerPoints，无法使用点券抽奖，请联系管理员。'
-    daily-limit: '{prefix}&c你今日抽奖次数已达上限（&f{limit}&c 次），请于约 &f{seconds} &c秒后重试。'
-    weekly-limit: '{prefix}&c你本周抽奖次数已达上限（&f{limit}&c 次）。'
-    prerequisite: '{prefix}&c不满足抽奖条件，需满足: &f{require}'
-
   # ---------- 奖池 ----------
   pool:
     locked: '{prefix}&c当前服务器不允许玩家自行切换奖池。'
@@ -69,10 +68,6 @@ lottery:
     inactive: '&c (已结束)'
     upcoming: '&e (未开始)'
     footer: '&8&m------------------------------&r &7当前奖池: &f{current}'
-
-  # ---------- 被管理员发放 ----------
-  claim:
-    given: '{prefix}&a管理员向你发放了奖励: &f{reward}&a，使用 &f/soceanbox claim &a领取。'
 
   # ---------- 个人档案 ----------
   stats:
@@ -173,3 +168,81 @@ admin:
     summary: '&8 • &7奖池: &f{pool} &7| 样本: &f{samples} &7| 总权重: &f{total}'
     entry: '&8 • &f{reward} &7权重 &f{weight} &7(理论 &f{theory}%) &7实测 &a{actual}%'
     footer: '&8&m------------------------------&r &7耗时 {ms}ms'
+
+# ============================================================
+#  网页 / API 返回值文案
+# ------------------------------------------------------------
+#  这些字符串直接出现在玩家网页与管理后台界面，不使用 & 颜色码。
+#  语言文件缺失某个键时，插件会用内置中文兜底，不会显示“缺失消息”。
+# ============================================================
+web:
+  draw:
+    success: '抽奖成功'
+    cooldown: '操作太快，请 {time} 后再试'
+    no-money: '金币不足'
+    no-points: '点券不足'
+    no-vault: '经济系统未就绪'
+    no-playerpoints: '点券系统未就绪'
+    daily-limit: '今日抽奖次数已达上限'
+    weekly-limit: '本周抽奖次数已达上限'
+    prerequisite: '不满足抽奖条件{require}'
+    no-pool: '奖池暂不可用'
+    failed: '抽奖失败'
+  player:
+    not-logged-draw: '请先登录后再抽奖'
+    offline-draw: '请进入服务器后再抽奖（当前角色不在线）'
+    draw-error: '抽奖异常: {error}'
+    not-logged-claim: '请先登录后再领取'
+    offline-claim: '请进入服务器后再领取（当前角色不在线）'
+    claim-error: '领取异常: {error}'
+    claim-summary: '已领取 {claimed} 项{partial}{failed}'
+  config:
+    list-error: '读取配置清单失败: {error}'
+    file-missing: '配置文件不存在，请先启动一次插件生成默认配置: {path}'
+    load-error: '读取配置失败: {error}'
+    empty: '配置内容为空'
+    saved: '已保存。执行 /soceanboxadmin reload 热重载生效（存储后端切换等需重启服务器）。'
+    save-error: '保存配置失败: {error}'
+    unknown-file: '未知配置文件: {id}'
+  admin:
+    operator-offline: '管理员不在线，无法读取背包'
+    player-required: '请指定玩家名'
+    player-offline-draw: '玩家不在线，无法代抽: {player}'
+    draw-error: '代抽异常: {error}'
+    draw-done: '已为 {player} 抽奖'
+    reward-invalid: '物品信息无效，无法发放'
+    reward-required: '请指定 rewardId 或 reward 物品信息'
+    player-offline-give: '玩家不在线，无法发放: {player}'
+    give-error: '发放异常: {error}'
+    give-done: '已向 {player} 直接发放: {reward}'
+    reset-error: '重置异常: {error}'
+    player-offline-reset: '玩家不在线，无法重置: {player}'
+    reset-done: '已重置 {player} 的：{scopes}'
+  pool:
+    not-found: '奖池不存在: {pool}'
+    saved: '已保存奖池 {pool}'
+    save-error: '保存失败: {error}'
+    rules-saved: '已保存奖池 {pool} 规则'
+    rules-save-error: '保存规则失败: {error}'
+    enabled: '已启用奖池 {pool}'
+    disabled: '已禁用奖池 {pool}'
+    toggle-error: '切换失败: {error}'
+    reward-not-found: '奖池 {pool} 中不存在奖项: {reward}'
+    disabled-switch: '奖池已被禁用: {pool}'
+    out-of-window: '奖池当前不在生效窗口内: {pool}'
+  give:
+    reward-invalid: '奖项不存在或配置无效'
+    bag-full: '背包空间不足，尚有 {amount} 个未发放: {reward}'
+    failed: '发放失败: {reward}'
+  reset:
+    pending: '待领取奖励'
+    pity: '保底计数'
+    limits: '每日/每周计数'
+    pool: '当前奖池'
+    cooldown: '抽奖冷却'
+  time:
+    zero: '0秒'
+    day: '天'
+    hour: '时'
+    minute: '分'
+    second: '秒'

@@ -22,6 +22,8 @@ import soys.soysoceanbox.spring.service.IPlayerLotteryService;
 import soys.soysoceanbox.spring.util.DrawResultMapper;
 import soys.soysoceanbox.spring.util.Sync;
 import soys.soysoceanbox.spring.util.WebTypeUtils;
+import soys.soysoceanbox.util.Messages;
+import soys.soysoceanbox.util.Placeholders;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +72,7 @@ public class PlayerLotteryServiceImpl implements IPlayerLotteryService {
         Player online = name == null ? null : ctx.getSyncPlayer();
         if (online != null) {
             LotteryPlayer lp = plugin.getLotteryManager().getOrLoad(online);
-            fillPlayerState(vo, lp);
+            fillPlayerState(vo, lp, online);
         }
         return AjaxResult.success(vo);
     }
@@ -79,14 +81,16 @@ public class PlayerLotteryServiceImpl implements IPlayerLotteryService {
     public AjaxResult playerDraw(ApiRequestContext ctx, String pool, String body) {
         String name = ctx.getPlayerName();
         if (name == null || name.isEmpty()) {
-            return AjaxResult.unauthorized("请先登录后再抽奖");
+            return AjaxResult.unauthorized(Messages.t("web.player.not-logged-draw", "请先登录后再抽奖"));
         }
         Player player = ctx.getSyncPlayer();
         if (player == null) {
-            return AjaxResult.forbidden("请进入服务器后再抽奖（当前角色不在线）");
+            return AjaxResult.forbidden(
+                    Messages.t("web.player.offline-draw", "请进入服务器后再抽奖（当前角色不在线）"));
         }
         Map<String, Object> payload = WebTypeUtils.parse(body);
-        int times = Math.max(1, Math.min(10, WebTypeUtils.toInt(payload.get("times"), 1)));
+        int maxTimes = plugin.getLotteryConfig().getMaxDrawTimes();
+        int times = Math.max(1, Math.min(maxTimes, WebTypeUtils.toInt(payload.get("times"), 1)));
 
         List<DrawResultVO> results = new ArrayList<>();
         try {
@@ -108,7 +112,8 @@ public class PlayerLotteryServiceImpl implements IPlayerLotteryService {
                 return null;
             });
         } catch (Exception e) {
-            return AjaxResult.error("抽奖异常: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.player.draw-error", "抽奖异常: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
 
         PlayerDrawVO data = new PlayerDrawVO();
@@ -120,11 +125,12 @@ public class PlayerLotteryServiceImpl implements IPlayerLotteryService {
     public AjaxResult playerClaim(ApiRequestContext ctx, String body) {
         String name = ctx.getPlayerName();
         if (name == null || name.isEmpty()) {
-            return AjaxResult.unauthorized("请先登录后再领取");
+            return AjaxResult.unauthorized(Messages.t("web.player.not-logged-claim", "请先登录后再领取"));
         }
         Player player = ctx.getSyncPlayer();
         if (player == null) {
-            return AjaxResult.forbidden("请进入服务器后再领取（当前角色不在线）");
+            return AjaxResult.forbidden(
+                    Messages.t("web.player.offline-claim", "请进入服务器后再领取（当前角色不在线）"));
         }
         Map<String, Object> payload = WebTypeUtils.parse(body);
         String target = WebTypeUtils.str(payload.get("target"));
@@ -138,11 +144,15 @@ public class PlayerLotteryServiceImpl implements IPlayerLotteryService {
                     () -> plugin.getLotteryManager().claim(player, fTarget));
             data = ClaimResultVO.from(cr);
         } catch (Exception e) {
-            return AjaxResult.error("领取异常: " + e.getMessage());
+            return AjaxResult.error(Messages.t("web.player.claim-error", "领取异常: {error}",
+                    Placeholders.of("error", String.valueOf(e.getMessage())).build()));
         }
-        String msg = "已领取 " + data.getClaimed() + " 项"
-                + (data.getPartial() > 0 ? "，" + data.getPartial() + " 项因背包不足部分发放" : "")
-                + (data.getFailed() > 0 ? "，失败 " + data.getFailed() + " 项" : "");
+        String msg = Messages.t("web.player.claim-summary", "已领取 {claimed} 项{partial}{failed}",
+                Placeholders.of("claimed", String.valueOf(data.getClaimed()))
+                        .and("partial", data.getPartial() > 0
+                                ? "，" + data.getPartial() + " 项因背包不足部分发放" : "")
+                        .and("failed", data.getFailed() > 0
+                                ? "，失败 " + data.getFailed() + " 项" : "").build());
         return AjaxResult.success(msg, data);
     }
 
@@ -150,32 +160,58 @@ public class PlayerLotteryServiceImpl implements IPlayerLotteryService {
     //  内部组装（返回 VO，不出现临时 Map）
     // ================================================================
 
-    private void fillPlayerState(PlayerStateVO vo, LotteryPlayer lp) {
+    private void fillPlayerState(PlayerStateVO vo, LotteryPlayer lp, Player player) {
+        LotteryManager manager = plugin.getLotteryManager();
         String active = lp.getActivePool();
         String pool = active == null || active.isEmpty()
                 ? plugin.getLotteryConfig().getDefaultPoolName() : active;
         vo.setActivePool(pool);
         vo.setTotalDraws(lp.getTotalDraws());
 
+        // 真实余额：Vault 金币 + PlayerPoints 点券。任一经济组件缺失或查询异常时
+        // 对应字段保持 null（JSON 经 NON_NULL 裁掉），前端降级为「--」，不返回假数值。
+        try {
+            if (manager.getEconomy() != null) {
+                vo.setMoney(manager.getEconomy().getBalance(player));
+            }
+        } catch (Exception ignored) {
+            // 经济插件查询失败不影响抽奖状态主体返回
+        }
+        try {
+            if (manager.getPointsApi() != null) {
+                vo.setPoints(manager.getPointsApi().look(player.getUniqueId()));
+            }
+        } catch (Exception ignored) {
+            // 点券查询失败同上
+        }
+
         List<PendingRewardVO> pending = new ArrayList<>();
         for (PendingReward r : lp.getPending()) {
             pending.add(PendingRewardVO.from(r));
         }
         vo.setPending(pending);
-        // v7：以下状态全部按「玩家当前生效奖池」输出
-        vo.setCooldownRemaining(plugin.getLotteryManager().getCooldownRemainingMillis(lp, pool));
-        vo.setDaily(limit(plugin.getLotteryConfig().isDailyLimitEnabled(pool),
-                plugin.getLotteryManager().getDailyRemaining(lp, pool)));
-        vo.setWeekly(limit(plugin.getLotteryConfig().isWeeklyLimitEnabled(pool),
-                plugin.getLotteryManager().getWeeklyRemaining(lp, pool)));
-        vo.setPity(limit(plugin.getLotteryConfig().isPityEnabled(pool),
-                plugin.getLotteryManager().getPityRemaining(lp, pool)));
+        // v7：以下状态全部按「玩家当前生效奖池」输出。
+        // total 为该池配置上限（日/周 amount、保底 after）；未启用时为 null。
+        boolean dailyOn = plugin.getLotteryConfig().isDailyLimitEnabled(pool);
+        boolean weeklyOn = plugin.getLotteryConfig().isWeeklyLimitEnabled(pool);
+        boolean pityOn = plugin.getLotteryConfig().isPityEnabled(pool);
+        vo.setCooldownRemaining(manager.getCooldownRemainingMillis(lp, pool));
+        vo.setDaily(limit(dailyOn,
+                manager.getDailyRemaining(lp, pool),
+                dailyOn ? plugin.getLotteryConfig().getDailyLimit(pool) : null));
+        vo.setWeekly(limit(weeklyOn,
+                manager.getWeeklyRemaining(lp, pool),
+                weeklyOn ? plugin.getLotteryConfig().getWeeklyLimit(pool) : null));
+        vo.setPity(limit(pityOn,
+                manager.getPityRemaining(lp, pool),
+                pityOn ? plugin.getLotteryConfig().getPityAfter(pool) : null));
     }
 
-    private LimitVO limit(boolean enabled, int remaining) {
+    private LimitVO limit(boolean enabled, int remaining, Integer total) {
         LimitVO vo = new LimitVO();
         vo.setEnabled(enabled);
         vo.setRemaining(remaining);
+        vo.setTotal(total);
         return vo;
     }
 

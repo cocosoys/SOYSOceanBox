@@ -25,6 +25,17 @@ public class PlayerStateVO implements Serializable {
     private LimitVO weekly;
     private LimitVO pity;
 
+    /**
+     * 玩家金币余额（Vault Economy）。服务器未安装/未接入经济插件或查询失败时为 null，
+     * 经 NON_NULL 不输出；前端显示为「--」而不是伪造数值。
+     */
+    private Double money;
+
+    /**
+     * 玩家点券余额（PlayerPoints）。未安装 PlayerPoints 或查询失败时为 null。
+     */
+    private Integer points;
+
     public PlayerStateVO() {
     }
 
@@ -90,5 +101,21 @@ public class PlayerStateVO implements Serializable {
 
     public void setPity(LimitVO pity) {
         this.pity = pity;
+    }
+
+    public Double getMoney() {
+        return money;
+    }
+
+    public void setMoney(Double money) {
+        this.money = money;
+    }
+
+    public Integer getPoints() {
+        return points;
+    }
+
+    public void setPoints(Integer points) {
+        this.points = points;
     }
 }

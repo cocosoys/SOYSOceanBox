@@ -166,3 +166,81 @@ admin:
     summary: '&8 • &7Pool: &f{pool} &7| Samples: &f{samples} &7| Total weight: &f{total}'
     entry: '&8 • &f{reward} &7weight &f{weight} &7(理论 &f{theory}%) &7实测 &a{actual}%'
     footer: '&8&m------------------------------&r &7done in {ms}ms'
+
+# ============================================================
+#  Web / API messages
+# ------------------------------------------------------------
+#  Rendered in the player page and the admin console; no & color codes.
+#  Missing keys fall back to built-in Chinese text, never to "[missing message]".
+# ============================================================
+web:
+  draw:
+    success: 'Draw complete'
+    cooldown: 'Too fast, please wait {time}'
+    no-money: 'Not enough coins'
+    no-points: 'Not enough points'
+    no-vault: 'Economy system not ready'
+    no-playerpoints: 'Points system not ready'
+    daily-limit: 'Daily draw limit reached'
+    weekly-limit: 'Weekly draw limit reached'
+    prerequisite: 'Requirements not met{require}'
+    no-pool: 'Pool temporarily unavailable'
+    failed: 'Draw failed'
+  player:
+    not-logged-draw: 'Please sign in before drawing'
+    offline-draw: 'Please join the server before drawing (character offline)'
+    draw-error: 'Draw error: {error}'
+    not-logged-claim: 'Please sign in before claiming'
+    offline-claim: 'Please join the server before claiming (character offline)'
+    claim-error: 'Claim error: {error}'
+    claim-summary: 'Claimed {claimed} item(s){partial}{failed}'
+  config:
+    list-error: 'Failed to list config files: {error}'
+    file-missing: 'Config file not found, start the plugin once to generate defaults: {path}'
+    load-error: 'Failed to read config: {error}'
+    empty: 'Config content is empty'
+    saved: 'Saved. Run /soceanboxadmin reload to apply (storage backend changes need a restart).'
+    save-error: 'Failed to save config: {error}'
+    unknown-file: 'Unknown config file: {id}'
+  admin:
+    operator-offline: 'Operator is offline, cannot read inventory'
+    player-required: 'Please specify a player name'
+    player-offline-draw: 'Player is offline, cannot draw for them: {player}'
+    draw-error: 'Admin draw error: {error}'
+    draw-done: 'Drew for {player}'
+    reward-invalid: 'Invalid item data, cannot grant'
+    reward-required: 'Specify rewardId or reward item data'
+    player-offline-give: 'Player is offline, cannot grant: {player}'
+    give-error: 'Grant error: {error}'
+    give-done: 'Granted {reward} to {player}'
+    reset-error: 'Reset error: {error}'
+    player-offline-reset: 'Player is offline, cannot reset: {player}'
+    reset-done: 'Reset for {player}: {scopes}'
+  pool:
+    not-found: 'Pool not found: {pool}'
+    saved: 'Saved pool {pool}'
+    save-error: 'Save failed: {error}'
+    rules-saved: 'Saved rules for pool {pool}'
+    rules-save-error: 'Failed to save rules: {error}'
+    enabled: 'Enabled pool {pool}'
+    disabled: 'Disabled pool {pool}'
+    toggle-error: 'Toggle failed: {error}'
+    reward-not-found: 'Reward not found in pool {pool}: {reward}'
+    disabled-switch: 'Pool is disabled: {pool}'
+    out-of-window: 'Pool is outside its active window: {pool}'
+  give:
+    reward-invalid: 'Reward not found or invalid config'
+    bag-full: 'Inventory full, {amount} item(s) not granted: {reward}'
+    failed: 'Grant failed: {reward}'
+  reset:
+    pending: 'pending rewards'
+    pity: 'pity counter'
+    limits: 'daily/weekly counters'
+    pool: 'active pool'
+    cooldown: 'draw cooldown'
+  time:
+    zero: '0s'
+    day: 'd'
+    hour: 'h'
+    minute: 'm'
+    second: 's'

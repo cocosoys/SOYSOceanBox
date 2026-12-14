@@ -147,6 +147,28 @@ public class MessageManager {
     }
 
     /**
+     * 读取一条消息；语言文件缺失该键时返回调用方提供的回退文案。
+     *
+     * <p>用于网页 / API 返回值这类「不能显示 [缺失消息: xxx]」的场景：
+     * 老版本语言包、或用户自行删掉某个键时，仍能输出可读文案。</p>
+     *
+     * @param key      消息键
+     * @param fallback 缺失时的回退文案（可含占位符与颜色码）
+     * @param placeholders 占位符；可为 null
+     */
+    public String getOrDefault(String key, String fallback, Map<String, String> placeholders) {
+        String raw = messages == null ? null : messages.getString(key);
+        if (raw == null || raw.isEmpty()) {
+            raw = fallback == null ? "" : fallback;
+        }
+        return apply(raw, placeholders);
+    }
+
+    public String getOrDefault(String key, String fallback) {
+        return getOrDefault(key, fallback, null);
+    }
+
+    /**
      * 读取一个消息列表。若该键实际是单条字符串，则包装为单元素列表。
      */
     public List<String> getList(String key, Map<String, String> placeholders) {

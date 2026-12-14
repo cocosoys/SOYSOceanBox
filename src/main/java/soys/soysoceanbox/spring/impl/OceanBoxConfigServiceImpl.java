@@ -8,6 +8,8 @@ import soys.soysoceanbox.spring.config.OceanBoxConfigFile;
 import soys.soysoceanbox.spring.entity.vo.OceanBoxConfigFileVo;
 import soys.soysoceanbox.spring.entity.vo.OceanBoxConfigSaveVo;
 import soys.soysoceanbox.spring.service.IOceanBoxConfigService;
+import soys.soysoceanbox.util.Messages;
+import soys.soysoceanbox.util.Placeholders;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -45,7 +47,8 @@ public class OceanBoxConfigServiceImpl implements IOceanBoxConfigService {
             }
             return AjaxResult.success(list);
         } catch (Throwable t) {
-            return AjaxResult.error("读取配置清单失败: " + t.getMessage());
+            return AjaxResult.error(Messages.t("web.config.list-error", "读取配置清单失败: {error}",
+                    Placeholders.of("error", String.valueOf(t.getMessage())).build()));
         }
     }
 
@@ -55,11 +58,14 @@ public class OceanBoxConfigServiceImpl implements IOceanBoxConfigService {
             OceanBoxConfigFile def = requireFile(fileId);
             File file = resolve(def);
             if (!file.isFile()) {
-                return AjaxResult.error("配置文件不存在，请先启动一次插件生成默认配置: " + file.getPath());
+                return AjaxResult.error(Messages.t("web.config.file-missing",
+                        "配置文件不存在，请先启动一次插件生成默认配置: {path}",
+                        Placeholders.of("path", file.getPath()).build()));
             }
             return AjaxResult.success(ConfigUtil.toMap(PlatformYaml.load(file)));
         } catch (Throwable t) {
-            return AjaxResult.error("读取配置失败: " + t.getMessage());
+            return AjaxResult.error(Messages.t("web.config.load-error", "读取配置失败: {error}",
+                    Placeholders.of("error", String.valueOf(t.getMessage())).build()));
         }
     }
 
@@ -69,15 +75,17 @@ public class OceanBoxConfigServiceImpl implements IOceanBoxConfigService {
             OceanBoxConfigFile def = requireFile(fileId);
             File file = resolve(def);
             if (data == null) {
-                return AjaxResult.error("配置内容为空");
+                return AjaxResult.error(Messages.t("web.config.empty", "配置内容为空"));
             }
             PlatformYaml.save(ConfigUtil.toYaml(data), file);
             // 服务端兜底：补齐缺失键 / 升级 config-version，使改动真正生效并避免缺节
             plugin.getConfigManager().reload();
             return AjaxResult.success(OceanBoxConfigSaveVo.of(def.getFile(),
-                    "已保存。执行 /soceanboxadmin reload 热重载生效（存储后端切换等需重启服务器）。"));
+                    Messages.t("web.config.saved",
+                            "已保存。执行 /soceanboxadmin reload 热重载生效（存储后端切换等需重启服务器）。")));
         } catch (Throwable t) {
-            return AjaxResult.error("保存配置失败: " + t.getMessage());
+            return AjaxResult.error(Messages.t("web.config.save-error", "保存配置失败: {error}",
+                    Placeholders.of("error", String.valueOf(t.getMessage())).build()));
         }
     }
 
@@ -85,7 +93,8 @@ public class OceanBoxConfigServiceImpl implements IOceanBoxConfigService {
     private OceanBoxConfigFile requireFile(String fileId) {
         OceanBoxConfigFile def = OceanBoxConfigFile.byId(fileId);
         if (def == null) {
-            throw new IllegalArgumentException("未知配置文件: " + fileId);
+            throw new IllegalArgumentException(Messages.t("web.config.unknown-file", "未知配置文件: {id}",
+                    Placeholders.of("id", fileId).build()));
         }
         return def;
     }
