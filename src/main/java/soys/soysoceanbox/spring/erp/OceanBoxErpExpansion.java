@@ -35,6 +35,10 @@ import java.util.List;
  * <p><b>菜单 URL</b>：默认 pageDirRoot = {@code pageRoot + "/" + NameSafe.path("SOYSOceanBox-ERP")}
  * = {@code /web/plugins/SOYSOceanBox/soysoceanboxerp}，与前端 context.js 派生的 moduleRoot 一致。
  * 管理 SPA 位于 dist 根、history 模式，深链经框架 SPA 回退统一指向 dist/index.html。</p>
+ *
+ * <p><b>扩展声明页（SOYSHTTPOverMC 1.5.2+）</b>：本类 {@code resourceRoot()=null} 不托管物理页面，
+ * 但覆写的 {@link #registerDeclaredPages()} 会把 3 个 ERP 菜单页（SPA 路由，非物理文件）申报给框架，
+ * 供 {@code /soyshttp pages} 检索展示；1.5.2 起即使 {@code resourceRoot()} 为空也会调用该钩子。</p>
  */
 public final class OceanBoxErpExpansion extends McerpExpansion {
 
@@ -161,5 +165,23 @@ public final class OceanBoxErpExpansion extends McerpExpansion {
     @Override
     protected String resourceRoot() {
         return null;
+    }
+
+    /**
+     * 扩展声明页（SOYSHTTPOverMC 1.5.2+）：申报本 ERP 模块的 3 个菜单落地页
+     * （前端 vue-router 路由，非 dist 下的物理文件），供 {@code /soyshttp pages} 检索展示。
+     *
+     * <p>路径以 {@link #pageDirRoot()}（{@code /web/plugins/SOYSOceanBox/soysoceanboxerp}）为基准，
+     * 与前端 {@code soysContext.moduleRoot} 及菜单 component 同源，避免手写模块目录段。
+     * 目录节点 {@code /config-group} 与模块根 {@code /soysoceanboxerp} 仅作路由容器 / 重定向
+     * （模块根重定向到 {@code /pools}），不单独声明。声明页仅用于展示，不参与内容伺服 / 缓存 / 权限；
+     * 实际打开仍依赖 {@code OceanBoxExpansion} 的 dist 托管与 SPA 回退（{@code spaFallback=true}）。</p>
+     */
+    @Override
+    protected void registerDeclaredPages() {
+        String base = pageDirRoot();
+        declarePage(base + "/pools", "礼包列表（ERP 菜单）");
+        declarePage(base + "/config-group/config", "核心配置（ERP 菜单）");
+        declarePage(base + "/logs", "日志查询（ERP 菜单）");
     }
 }

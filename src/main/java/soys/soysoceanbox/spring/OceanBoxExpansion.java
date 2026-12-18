@@ -35,6 +35,10 @@ import java.util.List;
  *
  * <p>本类只负责网页能力（玩家端点 + dist 托管）；MCERP 控制台侧边栏登记见
  * {@code soys.soysoceanbox.spring.erp.OceanBoxErpExpansion}。</p>
+ *
+ * <p><b>扩展声明页（SOYSHTTPOverMC 1.5.2+）</b>：覆写 {@link #registerDeclaredPages()} 申报
+ * 非物理文件的 SPA 路由页面（管理后台首页 {@code /index}），供 {@code /soyshttp pages} 检索展示；
+ * 声明页不参与内容伺服 / 缓存 / 权限判定。</p>
  */
 public final class OceanBoxExpansion extends SoysExpansion {
 
@@ -67,6 +71,25 @@ public final class OceanBoxExpansion extends SoysExpansion {
     @Override
     protected String resourceRoot() {
         return "dist";
+    }
+
+    /**
+     * 扩展声明页（SOYSHTTPOverMC 1.5.2+）：申报由前端 vue-router 承接、非物理文件的可打开页面，
+     * 供 {@code /soyshttp pages} 检索展示（不参与内容伺服 / 缓存 / 权限判定）。
+     *
+     * <p>{@code /index}（最终 path {@code /web/plugins/SOYSOceanBox/index}）是管理后台首页：
+     * 访问 {@code /web/plugins/SOYSOceanBox/} 时框架目录索引兜底跳转到
+     * {@code /web/plugins/SOYSOceanBox/index}，命中 dist/index.html 后由 vue-router 渲染欢迎页
+     * （{@code erp-vue} constantRoutes 的 {@code index} 路由）。</p>
+     *
+     * <p>玩家侧页面 {@code dist/player/index.html} 是物理文件，已随 dist 目录登记为物理条目
+     * （{@code /soyshttp pages all} 可见），不重复声明。ERP 菜单页（{@code /soysoceanboxerp/*}）
+     * 归属 {@link soys.soysoceanbox.spring.erp.OceanBoxErpExpansion}，由其在自身
+     * {@code registerDeclaredPages()} 声明，避免两处重复维护。</p>
+     */
+    @Override
+    protected void registerDeclaredPages() {
+        declarePage("/index", "管理后台首页（ERP 欢迎页）");
     }
 
     /** 待注册端点：本扩展健康检查 + 玩家侧控制器（管理控制器在 ERP 扩展注册）。 */
