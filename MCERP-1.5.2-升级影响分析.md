@@ -166,7 +166,14 @@ mvn -B -f pom.xml -DskipTests clean package
 | SOYSOceanBox 新包 | `plugins\SOYSOceanBox-1.0.0.jar`（5,498,419 B，SHA256 `62E8557D4CC7742D713B0366C2B40505C4334BB4FC47D03C1DF40C648503A57E`，与 `target` 产物一致）；旧 5,497,989 B 包已备份于 `.workbuddy\backup\20261218-1025-deploy\` |
 | 部署时机 | 10:47:58 检测到测试服已停服（25565 未监听、两 jar 均可写），当即完成上述替换并逐个校验 SHA256；上一轮遗留的 `SOYSOceanBox-1.0.0.jar.pending` 在本次停服窗口一并完成替换与清理 |
 
-> 注：`plugins` 目录还有其它会话遗留的 `MCERP-1.5.2.jar.new`（2,891,867 B）、`SOYSLinkTeam-1.0.0.jar.new` 文件，均为非 `.jar` 后缀，Bukkit 不会加载，本轮未擅动。测试服当前未运行，下次启动加载新包。
+> 注：`plugins` 目录还有其它会话遗留的 `MCERP-1.5.2.jar.new`（2,891,867 B）、`SOYSLinkTeam-1.0.0.jar.new` 文件，均为非 `.jar` 后缀，Bukkit 不会加载，本轮未擅动。
+
+**实机启动验证**（2026-12-18 10:48:54 测试服重启后的 `latest.log`）：
+
+- `Loading SOYSHTTPOverMC v1.5.2`、`Loading MCERP v1.5.2`、`Loading SOYSOceanBox v1.0.0`
+- `[MCERP] Enabling MCERP v1.5.2` 正常；宿主声明扩展页共 10 条：固定页 `/web/plugins/MCERP/index`、`/login`、`/user/profile`，菜单页 `/web/plugins/MCERP/system/user`、`/system/menu`、`/system/dict`、`/system/config`、`/system/notice`、`/system/log/operlog`、`/system/log/logininfor`（全部 owner=MCERP，说明取菜单名）
+- `SoysExpansion 已注册: MCERP (owner=MCERP, pages=129, cors=false)`；`[SOYSOceanBox] Enabling SOYSOceanBox v1.0.0` 正常并登记 4 条声明页；MCERP / SOYS / SOYSOceanBox 相关无 ERROR、无 `NoSuchMethodError` / `NoClassDefFoundError`
+- 10:49:17 日志已见 `/web/plugins/MCERP/index.html` 常驻缓存加载与 TLS 握手，说明页面访问链路正常
 
 ---
 

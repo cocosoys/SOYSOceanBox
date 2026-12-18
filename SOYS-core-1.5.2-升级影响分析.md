@@ -185,7 +185,13 @@ mvn -B -f pom.xml -DskipTests clean package
 | 目标 | `plugins\SOYSOceanBox-1.0.0.jar` |
 | 部署结果 | ✅ 已覆盖：5,498,419 B，SHA256 `62E8557D4CC7742D713B0366C2B40505C4334BB4FC47D03C1DF40C648503A57E`，与 `target` 产物一致 |
 
-部署过程：10:25–10:33 首轮因服务器运行（Spigot PID 33564，10:24:27 启动）jar 被 JVM 句柄锁定而未能覆盖，新包曾暂存为 `SOYSOceanBox-1.0.0.jar.pending`；10:47:58 检测到测试服已停服（25565 未监听、jar 解锁），在停服窗口完成替换并校验 SHA256（`.pending` / `.new` 临时文件已清理）。测试服当前未运行，下次启动加载新包。
+部署过程：10:25–10:33 首轮因服务器运行（Spigot PID 33564，10:24:27 启动）jar 被 JVM 句柄锁定而未能覆盖，新包曾暂存为 `SOYSOceanBox-1.0.0.jar.pending`；10:47:58 检测到测试服已停服（25565 未监听、jar 解锁），在停服窗口完成替换并校验 SHA256（`.pending` / `.new` 临时文件已清理）。
+
+**实机启动验证**（2026-12-18 10:48:54 测试服重启后的 `latest.log`）：
+
+- `Loading SOYSHTTPOverMC v1.5.2`、`Loading MCERP v1.5.2`、`Loading SOYSOceanBox v1.0.0`
+- `[SOYSOceanBox] Enabling SOYSOceanBox v1.0.0` 正常；随后 4 条 `声明扩展页` 全部登记：`/web/plugins/SOYSOceanBox/index`、`/web/plugins/SOYSOceanBox/soysoceanboxerp/pools`、`…/config-group/config`、`…/logs`
+- `SoysExpansion 已注册: SOYSOceanBox (owner=SOYSOceanBox, pages=87, cors=true)`；无 `NoSuchMethodError` / `NoClassDefFoundError`，MCERP / SOYS / SOYSOceanBox 相关无 ERROR
 
 ---
 
